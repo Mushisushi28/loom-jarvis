@@ -57,3 +57,4 @@ build/
 # Chrome profiles (dev only)
 chrome/cdp-profile/
 canary/scratch/
+loom-exec/subagents/multi-provider/jobs/

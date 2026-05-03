@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Secrets
+*.key
+*.pem
+*.p12
+*secret*
+*credential*
+auth-token*
+
+# Backups
+.bak-*
+*.bak
+
+# Runtime data
+loom-io/sms-inbox/
+loom-io/*/inbox/
+loom-io/*/outbound/
+loom-io/*/expired/
+*.log
+logs/
+*.jsonl
+
+# State
+loom-core/restart/state/
+loom-core/scheduler/schedule.jsonl
+default/events/
+default/tasks/
+canary/sessions/*/
+canary/loomcanary-claude/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build
+dist/
+build/
+*.tsbuildinfo
+
+# Chrome profiles (dev only)
+chrome/cdp-profile/

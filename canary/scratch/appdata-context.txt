@@ -1,0 +1,20 @@
+﻿.........................LOCALAPPDATA....??<D....*.......??<D............"?<D...
+(xT6,H)}},q_4=(H)=>{let q=ekH.APPDATA||cw.default.join(Q_H,"AppData","Roaming"),
+ppData","Roaming"),$=ekH.LOCALAPPDATA||cw.default.join(Q_H,"AppData","Local");re
+H)return H;{let K=process.env.APPDATA?.trim();if(K)return Oe.join(K,"Anthropic")
+s-OS"]==="Windows"){let f=x3("APPDATA");if(f)return H.join(f,"Anthropic");let A=
+e"win32":return f=process.env.APPDATA,f?_(f):void 0;case"darwin":return _(K,"Lib
+is._isWindows())q=process.env.APPDATA;else{let K=process.env.HOME;if(K)q=kQ6.joi
+==="win32"){let z=process.env.APPDATA;if(z)$.push(_S.join(z,"alacritty","alacrit
+.default.platform==="win32"?["APPDATA","HOMEDRIVE","HOMEPATH","LOCALAPPDATA","PA
+,"HOMEDRIVE","HOMEPATH","LOCALAPPDATA","PATH","PROCESSOR_ARCHITECTURE","SYSTEMDR
+re storage (macOS keychain or .credentials.json). Available as ${user_config.KEY
+$(H);return JA4(q.configFile,q.credentialsFile)},ZA4={getFileRecord(){return nNH
+g.keepAlive===!0,f=this.config.credentials;if(q?.aborted){let J=Error("Request a
+ault:void 0},_f$=(H)=>{let q=H.credentials,$=!!H.credentials,K=void 0;Object.def
+H)=>{let q=H.credentials,$=!!H.credentials,K=void 0;Object.defineProperty(H,"cre
+merable:!0,configurable:!0}),H.credentials=q;let{signingEscapePath:_=!0,systemCl
+ceId;let j={...H,credentials:H.credentials,region:H.signingRegion,service:H.sign
+ceId;let w={...H,credentials:H.credentials,region:H.signingRegion,service:H.sign
+ault:void 0},r1$=(H)=>{let q=H.credentials,$=!!H.credentials,K=void 0;Object.def
+H)=>{let q=H.credentials,$=!!H.credentials,K=void 0;Object.defineProperty(H,"cre

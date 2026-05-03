@@ -1,0 +1,8 @@
+﻿USERPROFILE: C:\Users\LoomCanary
+LOCALAPPDATA: C:\Users\LoomCanary\AppData\Local
+APPDATA: C:\Users\LoomCanary\AppData\Roaming
+HOME: 
+CLAUDE_CONFIG_DIR: 
+Testing with CLAUDE_CONFIG_DIR set
+Result: Not logged in ┬À Please run /login
+Exit: 1

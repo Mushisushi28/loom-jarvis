@@ -1,0 +1,5 @@
+﻿User ANTHROPIC_BASE_URL: http://127.0.0.1:18765
+Process ANTHROPIC_BASE_URL: http://127.0.0.1:18765
+Cleared ANTHROPIC_BASE_URL
+Result: Not logged in ┬À Please run /login
+Exit: 1

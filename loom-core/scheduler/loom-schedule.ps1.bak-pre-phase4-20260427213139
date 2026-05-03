@@ -1,0 +1,116 @@
+﻿# loom-schedule.ps1 (Phase 3)
+# Append a row to the Loom persistent schedule queue.
+#
+# Usage:
+#   .\loom-schedule.ps1 -When "2026-05-03T09:00:00-06:00" -Prompt "remind isaac about X"
+#   .\loom-schedule.ps1 -When "+90s" -Prompt "test fire"
+#   .\loom-schedule.ps1 -When "+5m" -Prompt "..." -Channel session_inbox -Owner jarvis
+#   .\loom-schedule.ps1 -When "+30s" -Prompt "hello sibling" -To m1
+#   .\loom-schedule.ps1 -When "+2m" -Prompt "ack" -To jarvis -ReplyTo "abc123"
+#   .\loom-schedule.ps1 -Recurrence "*/5 * * * *" -Prompt "tick" -When "+10s"
+#   .\loom-schedule.ps1 -Recurrence "0 9 * * 1-5" -Prompt "weekday 9am" -When "2026-04-28T09:00:00-06:00"
+#   .\loom-schedule.ps1 -When "+1h" -Prompt "x" -ExpiresAt "2026-05-01T00:00:00-06:00"
+#
+# When formats accepted:
+#   ISO8601 with offset (preferred, e.g. 2026-05-03T09:00:00-06:00)
+#   +<n>s / +<n>m / +<n>h / +<n>d  (relative to now)
+#
+# To values:
+#   local | jarvis | (unset)  -> deliver into local inbox (default behavior)
+#   m1        -> SCP to jesse.dobson@192.168.68.77:.claude/loom/inbox/
+#   friday    -> SCP to root@ayla:jarvis-bridge/inbox/
+#   broadcast -> deliver to all peers (m1, friday) — excludes self
+#
+# Recurrence:
+#   Standard 5-field cron ("*/5 * * * *", "0 9 * * 1-5") OR
+#   Convenience "every Ns/Nm/Nh/Nd" (every 30s, every 5m, every 2h, every 1d).
+#   When set, the row never marks fired:true; instead fire_at is advanced
+#   to the next occurrence after each fire and fired_count is incremented.
+#
+# ExpiresAt:
+#   ISO timestamp; rows whose tick discovers now > expires_at are dropped
+#   (logged + moved to expired/) without firing. Useful with recurrence.
+
+param(
+    [string]$When = "",
+
+    [Parameter(Mandatory=$true)]
+    [string]$Prompt,
+
+    [ValidateSet('telegram','session_inbox','log')]
+    [string]$Channel = 'session_inbox',
+
+    [string]$Owner = 'jarvis',
+
+    [ValidateSet('local','jarvis','m1','friday','edith','broadcast')]
+    [string]$To = 'local',
+
+    [string]$ReplyTo = '',
+
+    [string]$Recurrence = '',
+
+    [string]$ExpiresAt = '',
+
+    [string]$Id = ([guid]::NewGuid().ToString())
+)
+
+$ErrorActionPreference = 'Stop'
+$Queue = 'C:\Users\isaac\.claude\loom\schedule.jsonl'
+$CronHelper = 'C:\Users\isaac\.claude\loom\lib\cron-next.js'
+
+function Resolve-FireAt([string]$w) {
+    if ($w -match '^\+(\d+)([smhd])$') {
+        $n = [int]$Matches[1]
+        switch ($Matches[2]) {
+            's' { return (Get-Date).AddSeconds($n) }
+            'm' { return (Get-Date).AddMinutes($n) }
+            'h' { return (Get-Date).AddHours($n) }
+            'd' { return (Get-Date).AddDays($n) }
+        }
+    }
+    return [datetimeoffset]::Parse($w).LocalDateTime
+}
+
+function Get-NextCronFireAt([string]$expr) {
+    if (-not (Test-Path $CronHelper)) {
+        throw "Cron helper missing: $CronHelper"
+    }
+    $now = (Get-Date -Format 'o')
+    $out = & node $CronHelper $expr $now 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cron parse failed: $out"
+    }
+    return ($out | Select-Object -First 1).ToString().Trim()
+}
+
+# Determine fire_at:
+#   - If -When given, use that.
+#   - Else if -Recurrence given, compute next occurrence.
+#   - Else error.
+if ($When) {
+    $fireAtIso = (Get-Date (Resolve-FireAt $When) -Format 'o')
+} elseif ($Recurrence) {
+    $fireAtIso = Get-NextCronFireAt $Recurrence
+} else {
+    throw "Specify -When (ISO or +Ns/Nm/Nh/Nd) or -Recurrence."
+}
+
+$row = [ordered]@{
+    id         = $Id
+    fire_at    = $fireAtIso
+    prompt     = $Prompt
+    channel    = $Channel
+    fired      = $false
+    created_at = (Get-Date -Format 'o')
+    owner      = $Owner
+    from       = $Owner
+    to         = $To
+}
+if ($ReplyTo)    { $row.reply_to   = $ReplyTo }
+if ($Recurrence) { $row.recurrence = $Recurrence; $row.fired_count = 0 }
+if ($ExpiresAt)  { $row.expires_at = (Get-Date ([datetimeoffset]::Parse($ExpiresAt).LocalDateTime) -Format 'o') }
+
+$json = ($row | ConvertTo-Json -Compress -Depth 6)
+Add-Content -Path $Queue -Value $json -Encoding UTF8
+
+Write-Output "QUEUED: id=$Id fire_at=$fireAtIso channel=$Channel to=$To recurrence='$Recurrence' expires_at='$ExpiresAt'"

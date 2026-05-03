@@ -1,0 +1,7 @@
+{
+  "name": "claude-code-multi-provider",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Local Anthropic-compatible gateway for routing Claude Code traffic across multiple model providers."
+}

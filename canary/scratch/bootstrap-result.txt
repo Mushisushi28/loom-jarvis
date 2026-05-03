@@ -1,0 +1,13 @@
+﻿RESULT: PASS
+[2026-04-30 01:59:44] === loom-canary Phase 1 Status ===
+[2026-04-30 01:59:44] LoomCanary account: EXISTS (Enabled=True)
+[2026-04-30 01:59:44] claude.cmd path: C:\Users\LoomCanary\.npm-canary\claude.cmd
+[2026-04-30 01:59:44] claude version: 2.1.123 (Claude Code) (exit 0)
+[2026-04-30 01:59:44] prompt smoke test: PASS (exit 0, output="OK")
+[2026-04-30 01:59:44] auth method: CLAUDE_CODE_OAUTH_TOKEN from .credentials.json
+[2026-04-30 01:59:44] vault-subset seeded: skills, hooks, agents, loom/loom-tick.ps1, tasks (~13.5 MB)
+[2026-04-30 01:59:44] shared claude-install: C:\Users\isaac\.loom\canary\claude-install\claude.cmd (v2.1.123)
+[2026-04-30 01:59:44] shared config dir: C:\Users\isaac\.loom\canary\loomcanary-claude\ (settings.json + vault-subset)
+[2026-04-30 01:59:44] scratch write-channel: LoomCanary has Full Control on C:\Users\isaac\.loom\canary\scratch\
+[2026-04-30 01:59:44] Note: Primary install is C:\Users\LoomCanary\.npm-canary\ (LoomCanary ran npm install itself via scheduled task credentialed run)
+[2026-04-30 01:59:44] === Phase 1 Complete ===

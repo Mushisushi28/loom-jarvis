@@ -1,0 +1,44 @@
+# loom-computer-use
+
+Loom MCP server. Wraps all 18 Windows-MCP tools with per-agent Win32 desktop routing.
+
+## Architecture
+
+Proxy (Architecture A): each `agent_id` gets its own `uvx windows-mcp` stdio child process.
+Tool calls are forwarded to the correct child and responses relayed back.
+
+Phase 1: all agents share the default Win32 desktop (WinSta0\Default).
+Phase 2: each agent's child will be pinned to its own CreateDesktopW desktop via
+desktop-keeper.ps1, isolating keyboard/mouse/clipboard.
+
+## Usage
+
+Every tool requires `agent_id`. Pass any string — it becomes the routing key.
+
+```json
+{ "name": "Snapshot", "arguments": { "agent_id": "my-agent", "use_vision": true } }
+{ "name": "Click",    "arguments": { "agent_id": "my-agent", "loc": [100, 200] } }
+{ "name": "Type",     "arguments": { "agent_id": "my-agent", "text": "hello world" } }
+```
+
+## Management tools
+
+- `loom__computer_use__set_agent_desktop` — register agent_id with a Win32 desktop name
+- `loom__computer_use__list_agents` — list active sessions
+- `loom__computer_use__kill_agent` — kill child process for an agent
+
+## MCP registration (add to settings.local.json)
+
+```json
+"loom-computer-use": {
+  "command": "node",
+  "args": ["C:\\Users\\isaac\\.loom\\computer-use\\index.mjs"]
+}
+```
+
+## Tools
+
+18 Windows-MCP proxied tools: Click, Type, Scroll, Move, Shortcut, Wait, Snapshot, Screenshot,
+App, PowerShell, MultiSelect, MultiEdit, Process, Clipboard, Scrape, Notification, Registry, FileSystem.
+
+3 Loom-native management tools: set_agent_desktop, list_agents, kill_agent.

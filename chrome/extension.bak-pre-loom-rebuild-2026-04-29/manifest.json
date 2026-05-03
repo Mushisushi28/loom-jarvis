@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Loom Chrome",
+  "version": "1.1.0",
+  "version_name": "1.1.0",
+  "description": "Loom unified Chrome bridge - profile-aware browser automation for JARVIS / agentic Claude Code sessions. Optional OAuth sidepanel for claude.ai or chatgpt.com.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Loom Chrome",
+    "default_icon": {
+      "16": "icon-16.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    },
+    "default_popup": "popup.html"
+  },
+  "options_page": "options/index.html",
+  "side_panel": {
+    "default_path": "sidepanel/loader.html"
+  },
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "scripting",
+    "storage",
+    "debugger",
+    "alarms",
+    "webNavigation",
+    "nativeMessaging",
+    "identity",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzEnJNnB+u1On69M6lhwXtgqqYYyWGny1LehTX31/5MqsoQL1j40xERxkkz0MQGbu9M8ebyy8FLmdjiQW4cBTRrQ8VMiUFLQvMj4XToTSEaGAgFIwDY96P8ZJJsZLzJ5jhS+VVkIJyHhla6hLRArkDNInQoAh1BkXefyt7SwtIqf0T9cDTKDZ+JuxKBKLtbK/bDohj+PMSH2uy5WTIEAcg0hy9Y7JfrutbSNlyQ8kucaSH9kmjZEvFOYIHaqpn06uoRvylHHHwR9qEkpHemmotAnzsDXSbRKqxgvu007F5mIHNghcjIbIvqqbkl740H7r5EWe9wWW5nKw1HLzWo9R0QIDAQAB"
+}

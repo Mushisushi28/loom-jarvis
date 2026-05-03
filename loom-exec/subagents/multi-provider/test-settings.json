@@ -1,0 +1,39 @@
+{
+  "mcpServers": {
+    "Claude_in_Chrome": {
+      "command": "node",
+      "args": [
+        "C:\\Users\\isaac\\.claude\\chrome\\chrome-mcp-proxy.js"
+      ],
+      "env": {
+        "CHROME_MCP_CLIENT_ID": "claw-proxy",
+        "CHROME_MCP_SESSION_SCOPE": "claw",
+        "CHROME_MCP_TAB_GROUP_ID": "claw"
+      }
+    }
+  },
+  "permissions": {
+    "additionalDirectories": [
+      "C:\\Users\\isaac\\.claude",
+      "C:\\Users\\isaac"
+    ]
+  },
+  "enabledPlugins": {
+    "claude-mem@thedotmack": true,
+    "context-mode@context-mode": true,
+    "frontend-design@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": true,
+    "telegram@claude-plugins-official": true
+  },
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "zai/glm-5-turbo",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "zai/glm-4.7-flash",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "zai/glm-5-turbo",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "zai/glm-5",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION": "zai/glm-5.1",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME": "Z.ai: GLM-5.1",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": "Current Z.ai main-agent selection routed through the local multi-provider proxy",
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765",
+    "ANTHROPIC_API_KEY": "local-proxy"
+  }
+}

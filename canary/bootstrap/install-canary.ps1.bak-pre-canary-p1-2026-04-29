@@ -1,0 +1,146 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    loom-canary bootstrap — runs INSIDE the LoomCanary user session.
+    Installs Claude Code canary, seeds .claude config, writes result to scratch.
+
+.DESCRIPTION
+    This script runs as the LoomCanary local user account (NOT as isaac).
+    It should be called automatically by start-sandbox.ps1 via runas.
+
+.ENVIRONMENT ASSUMPTIONS
+    - Node.js and npm are available system-wide (installed under C:\Program Files\nodejs\).
+    - Git is available system-wide.
+    - C:\Users\isaac\.loom\canary\scratch\ is writable by LoomCanary
+      (grant during account setup: icacls "C:\Users\isaac\.loom\canary\scratch" /grant LoomCanary:M).
+    - C:\Users\isaac\.loom\canary\vault-subset\ is readable by LoomCanary (read-only).
+
+.OUTPUTS
+    C:\Users\isaac\.loom\canary\scratch\bootstrap-result.txt — PASS / FAIL + details
+#>
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$ScratchDir  = "C:\Users\isaac\.loom\canary\scratch"
+$VaultSubset = "C:\Users\isaac\.loom\canary\vault-subset"
+$ResultFile  = "$ScratchDir\bootstrap-result.txt"
+$LogLines    = [System.Collections.Generic.List[string]]::new()
+
+function Log {
+    param([string]$Msg)
+    $ts = Get-Date -Format "HH:mm:ss"
+    $line = "[$ts] $Msg"
+    Write-Host $line
+    $LogLines.Add($line)
+}
+
+function Fail {
+    param([string]$Msg)
+    Log "FAIL: $Msg"
+    $LogLines | Set-Content -Path $ResultFile
+    exit 1
+}
+
+Log "=== loom-canary bootstrap start ==="
+Log "Running as: $($env:USERNAME)"
+Log "USERPROFILE: $($env:USERPROFILE)"
+
+# ── 1. Verify we're running as LoomCanary (or equivalent) ────────────────────
+if ($env:USERNAME -eq "isaac") {
+    Log "WARNING: running as isaac, not LoomCanary. Isolation is not active. Continuing for dev/test."
+}
+
+# ── 2. Check Node / npm ────────────────────────────────────────────────────────
+Log "Checking Node.js ..."
+try {
+    $nodeVer = node --version 2>&1
+    Log "node: $nodeVer"
+} catch {
+    Fail "node not found in PATH. Install Node.js system-wide first."
+}
+
+try {
+    $npmVer = npm --version 2>&1
+    Log "npm: $npmVer"
+} catch {
+    Fail "npm not found in PATH."
+}
+
+# ── 3. Install Claude Code canary ────────────────────────────────────────────
+# TODO: Replace with real canary channel when Anthropic publishes one.
+# Current candidates:
+#   a) npm install -g @anthropic-ai/claude-code@canary   (if Anthropic publishes canary tag)
+#   b) npm install -g @anthropic-ai/claude-code@next      (pre-release channel)
+#   c) npm install -g @anthropic-ai/claude-code@latest    (stable — use for initial smoke test)
+# For scaffold: install @latest into a per-user prefix to avoid stomping global.
+
+$canaryPrefix = "$env:USERPROFILE\.npm-canary"
+Log "Installing Claude Code into per-user prefix: $canaryPrefix"
+
+# Ensure npm prefix dir
+New-Item -ItemType Directory -Path $canaryPrefix -Force | Out-Null
+
+# TODO: swap @latest for @canary or @next when that channel exists
+$npmArgs = "install", "--prefix", $canaryPrefix, "-g", "@anthropic-ai/claude-code@latest"
+Log "npm $($npmArgs -join ' ')"
+# UNCOMMENT when ready to actually install:
+# npm @npmArgs
+Log "STUB: npm install line is commented out. Remove STUB marker and uncomment to activate."
+
+# ── 4. Seed .claude config from vault-subset ─────────────────────────────────
+Log "Seeding .claude config from vault-subset ..."
+$claudeDir = "$env:USERPROFILE\.claude"
+New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
+
+# Read the vault-subset manifest and copy allowed files
+$subsetManifest = "$VaultSubset\manifest.json"
+if (Test-Path $subsetManifest) {
+    $manifest = Get-Content $subsetManifest | ConvertFrom-Json
+    foreach ($entry in $manifest.include) {
+        $src = $entry.source
+        $dst = Join-Path $claudeDir $entry.dest
+        if (Test-Path $src) {
+            $dstDir = Split-Path $dst -Parent
+            New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
+            Copy-Item -Path $src -Destination $dst -Force
+            Log "Copied: $src -> $dst"
+        } else {
+            Log "SKIP (not found): $src"
+        }
+    }
+} else {
+    Log "vault-subset/manifest.json not found — skipping config seed."
+}
+
+# ── 5. Set API key ────────────────────────────────────────────────────────────
+# TODO: Pull ANTHROPIC_API_KEY from Bitwarden entry "loom-canary ANTHROPIC_API_KEY"
+# For now: check if env var is already set (e.g., inherited from runas).
+if ($env:ANTHROPIC_API_KEY) {
+    Log "ANTHROPIC_API_KEY is set in environment."
+} else {
+    Log "WARNING: ANTHROPIC_API_KEY not set. Claude Code will prompt for auth on first run."
+    Log "TODO Phase 1: Inject key from Bitwarden vault entry 'loom-canary ANTHROPIC_API_KEY'"
+}
+
+# ── 6. Smoke test: run claude --version ──────────────────────────────────────
+Log "Smoke test: claude --version"
+$claudeCmd = "$canaryPrefix\bin\claude.cmd"
+if (Test-Path $claudeCmd) {
+    try {
+        $ver = & $claudeCmd --version 2>&1
+        Log "claude version: $ver"
+        Log "=== SMOKE TEST: PASS ==="
+    } catch {
+        Log "claude --version threw: $_"
+        Log "=== SMOKE TEST: FAIL ==="
+    }
+} else {
+    Log "claude.cmd not found at $claudeCmd (expected after npm install)"
+    Log "=== SMOKE TEST: SKIPPED (install was stubbed) ==="
+}
+
+# ── 7. Write result file ──────────────────────────────────────────────────────
+Log "=== bootstrap complete ==="
+$LogLines | Set-Content -Path $ResultFile
+Write-Host "Result written to: $ResultFile"

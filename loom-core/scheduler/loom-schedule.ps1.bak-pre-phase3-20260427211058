@@ -1,0 +1,76 @@
+﻿# loom-schedule.ps1
+# Append a row to the Loom persistent schedule queue.
+#
+# Usage:
+#   .\loom-schedule.ps1 -When "2026-05-03T09:00:00-06:00" -Prompt "remind isaac about X"
+#   .\loom-schedule.ps1 -When "+90s" -Prompt "test fire"
+#   .\loom-schedule.ps1 -When "+5m" -Prompt "..." -Channel session_inbox -Owner jarvis
+#   .\loom-schedule.ps1 -When "+30s" -Prompt "hello sibling" -To m1
+#   .\loom-schedule.ps1 -When "+2m" -Prompt "ack" -To jarvis -ReplyTo "abc123"
+#
+# When formats accepted:
+#   ISO8601 with offset (preferred, e.g. 2026-05-03T09:00:00-06:00)
+#   +<n>s / +<n>m / +<n>h / +<n>d  (relative to now)
+#
+# To values:
+#   local | jarvis | (unset)  -> deliver into local inbox (default behavior)
+#   m1     -> SCP to jesse.dobson@192.168.68.77:~/.claude/loom/inbox/
+#   friday -> (reserved; not yet wired)
+#   broadcast -> (reserved; would fan out to all known peers)
+
+param(
+    [Parameter(Mandatory=$true)]
+    [string]$When,
+
+    [Parameter(Mandatory=$true)]
+    [string]$Prompt,
+
+    [ValidateSet('telegram','session_inbox','log')]
+    [string]$Channel = 'session_inbox',
+
+    [string]$Owner = 'jarvis',
+
+    [ValidateSet('local','jarvis','m1','friday','edith','broadcast')]
+    [string]$To = 'local',
+
+    [string]$ReplyTo = '',
+
+    [string]$Id = ([guid]::NewGuid().ToString())
+)
+
+$ErrorActionPreference = 'Stop'
+$Queue = 'C:\Users\isaac\.claude\loom\schedule.jsonl'
+
+function Resolve-FireAt([string]$w) {
+    if ($w -match '^\+(\d+)([smhd])$') {
+        $n = [int]$Matches[1]
+        switch ($Matches[2]) {
+            's' { return (Get-Date).AddSeconds($n) }
+            'm' { return (Get-Date).AddMinutes($n) }
+            'h' { return (Get-Date).AddHours($n) }
+            'd' { return (Get-Date).AddDays($n) }
+        }
+    }
+    return [datetimeoffset]::Parse($w).LocalDateTime
+}
+
+$fireAt = Resolve-FireAt $When
+$fireAtIso = (Get-Date $fireAt -Format 'o')
+
+$row = [ordered]@{
+    id         = $Id
+    fire_at    = $fireAtIso
+    prompt     = $Prompt
+    channel    = $Channel
+    fired      = $false
+    created_at = (Get-Date -Format 'o')
+    owner      = $Owner
+    from       = $Owner
+    to         = $To
+}
+if ($ReplyTo) { $row.reply_to = $ReplyTo }
+
+$json = ($row | ConvertTo-Json -Compress -Depth 6)
+Add-Content -Path $Queue -Value $json -Encoding UTF8
+
+Write-Output "QUEUED: id=$Id fire_at=$fireAtIso channel=$Channel to=$To"

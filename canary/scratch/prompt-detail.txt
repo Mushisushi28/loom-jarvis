@@ -1,0 +1,4 @@
+﻿STDOUT: Not logged in ┬À Please run /login
+
+STDERR: 
+EXIT: 1

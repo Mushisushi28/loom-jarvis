@@ -1,0 +1,5 @@
+USERNAME=LoomCanary
+creds_exists=True
+VERSION: 2.1.123 (Claude Code) (exit 0)
+PROMPT_EXIT: 1
+PROMPT_OUT: Not logged in -À Please run /login

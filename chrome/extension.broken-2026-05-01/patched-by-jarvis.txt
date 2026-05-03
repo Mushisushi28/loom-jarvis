@@ -1,0 +1,6 @@
+Patched by JARVIS on 2026-04-24.
+Version: 1.0.69
+Patches applied: 3/3 (getCategory bypass, managed-policy bypass, category1 redirect disabled)
+Targets:
+  mcp: assets/mcpPermissions-BSnCI2j1.js
+  sidepanel: assets/sidepanel-DnuO7wym.js

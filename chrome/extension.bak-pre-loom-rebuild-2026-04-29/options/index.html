@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Loom Chrome - Settings</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0a0a0a;
+      color: #e0e0e0;
+      max-width: 560px;
+      margin: 40px auto;
+      padding: 32px;
+    }
+    h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; color: #fff; letter-spacing: 0.03em; }
+    .tag { font-size: 11px; color: #666; letter-spacing: 0.1em; margin-bottom: 28px; text-transform: uppercase; }
+    .section { margin-bottom: 28px; }
+    .section h2 { font-size: 13px; font-weight: 500; color: #999; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
+    label { display: block; font-size: 13px; color: #bbb; margin-bottom: 6px; }
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      cursor: pointer;
+    }
+    select:focus { border-color: #555; }
+    .provider-status {
+      margin-top: 16px;
+      padding: 12px 16px;
+      background: #111;
+      border: 1px solid #222;
+      border-radius: 6px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .provider-status .label { color: #888; }
+    .provider-status .value { font-family: monospace; }
+    .connected { color: #6dd66d; }
+    .disconnected { color: #ff6b6b; }
+    .hidden { display: none !important; }
+    button {
+      padding: 8px 18px;
+      border: 1px solid #444;
+      border-radius: 5px;
+      background: #1a1a1a;
+      color: #ddd;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: #252525; border-color: #666; }
+    button.primary { background: #2a2a4a; border-color: #5555aa; color: #aabbff; }
+    button.primary:hover { background: #333366; border-color: #7777cc; }
+    .note { font-size: 11px; color: #555; margin-top: 8px; line-height: 1.5; }
+    .sep { border-top: 1px solid #1a1a1a; margin: 24px 0; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+    .toggle-row span { font-size: 13px; color: #bbb; }
+    input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: #5555aa; }
+    .saved-toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: #1a2a1a; border: 1px solid #336633; color: #6dd66d;
+      padding: 10px 20px; border-radius: 6px; font-size: 13px;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .saved-toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <h1>LOOM CHROME</h1>
+  <div class="tag">extension settings</div>
+
+  <!-- Provider selection -->
+  <div class="section">
+    <h2>OAuth Provider (Sidepanel Chat)</h2>
+    <label for="provider-select">Chat sidepanel provider</label>
+    <select id="provider-select">
+      <option value="none">None (browser automation only)</option>
+      <option value="claude.ai">claude.ai</option>
+      <option value="chatgpt.com">chatgpt.com</option>
+    </select>
+    <p class="note">Choosing a provider enables the sidepanel button in the toolbar. The sidepanel loads the provider's web UI in a panel. No tokens are sent to the native messaging bridge.</p>
+  </div>
+
+  <!-- Connection state -->
+  <div class="section" id="provider-state-section">
+    <h2>Provider State</h2>
+    <div class="provider-status">
+      <span class="label">Status</span>
+      <span class="value" id="provider-status-text">checking...</span>
+    </div>
+    <div style="margin-top: 12px;">
+      <button id="connect-btn" class="primary">Open Login Page</button>
+    </div>
+    <p class="note">This opens the provider's login page. Sign in there to authenticate. The extension does not intercept or store credentials.</p>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Token persistence -->
+  <div class="section">
+    <h2>Storage</h2>
+    <div class="toggle-row">
+      <span>Persist provider session across browser restarts</span>
+      <input type="checkbox" id="persist-toggle" />
+    </div>
+    <p class="note">When off (default), cookies and session data are cleared when the browser closes. Toggle on to keep the provider session alive between restarts.</p>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Info -->
+  <div class="section">
+    <h2>Info</h2>
+    <div class="provider-status">
+      <span class="label">Extension ID</span>
+      <span class="value" id="ext-id">...</span>
+    </div>
+    <div class="provider-status" style="margin-top: 8px;">
+      <span class="label">Profile</span>
+      <span class="value" id="profile-info">...</span>
+    </div>
+    <div class="provider-status" style="margin-top: 8px;">
+      <span class="label">Native host</span>
+      <span class="value" id="native-status">...</span>
+    </div>
+  </div>
+
+  <div class="saved-toast" id="toast">Saved</div>
+
+  <script src="index.js"></script>
+</body>
+</html>

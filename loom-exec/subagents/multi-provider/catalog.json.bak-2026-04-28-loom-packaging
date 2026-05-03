@@ -1,0 +1,562 @@
+﻿{
+  "generatedAt": "2026-04-28T16:57:23.623Z",
+  "models": [
+    {
+      "name": "loom-subagent-anthropic-claude-opus-4-7",
+      "loomSubagentName": "loom-subagent-anthropic-claude-opus-4-7",
+      "legacyMpName": "mp-anthropic-claude-opus-4-7",
+      "mpName": "mp-anthropic-claude-opus-4-7",
+      "model": "anthropic/claude-opus-4-7",
+      "provider": "anthropic",
+      "upstreamModel": "claude-opus-4-7",
+      "displayName": "Anthropic Opus 4.7",
+      "description": "Highest-end Claude reasoning model",
+      "effort": "high",
+      "tags": [
+        "reasoning",
+        "architecture",
+        "deep"
+      ]
+    },
+    {
+      "name": "loom-subagent-anthropic-claude-sonnet-4-6",
+      "loomSubagentName": "loom-subagent-anthropic-claude-sonnet-4-6",
+      "legacyMpName": "mp-anthropic-claude-sonnet-4-6",
+      "mpName": "mp-anthropic-claude-sonnet-4-6",
+      "model": "anthropic/claude-sonnet-4-6",
+      "provider": "anthropic",
+      "upstreamModel": "claude-sonnet-4-6",
+      "displayName": "Anthropic Sonnet 4.6",
+      "description": "Default Claude coding model",
+      "effort": "medium",
+      "tags": [
+        "coding",
+        "general"
+      ]
+    },
+    {
+      "name": "loom-subagent-anthropic-claude-haiku-4-5-20251001",
+      "loomSubagentName": "loom-subagent-anthropic-claude-haiku-4-5-20251001",
+      "legacyMpName": "mp-anthropic-claude-haiku-4-5-20251001",
+      "mpName": "mp-anthropic-claude-haiku-4-5-20251001",
+      "model": "anthropic/claude-haiku-4-5-20251001",
+      "provider": "anthropic",
+      "upstreamModel": "claude-haiku-4-5-20251001",
+      "displayName": "Anthropic Haiku 4.5",
+      "description": "Fast Claude utility model",
+      "effort": "low",
+      "tags": [
+        "fast",
+        "cheap"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-5",
+      "loomSubagentName": "loom-subagent-zai-glm-4-5",
+      "legacyMpName": "mp-zai-glm-4-5",
+      "mpName": "mp-zai-glm-4-5",
+      "model": "zai/glm-4.5",
+      "provider": "zai",
+      "upstreamModel": "glm-4.5",
+      "displayName": "Z.ai GLM-4.5",
+      "description": "Verified on this account; stable general-purpose GLM 4.5 model.",
+      "effort": "medium",
+      "tags": [
+        "general",
+        "verified",
+        "legacy"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-5-air",
+      "loomSubagentName": "loom-subagent-zai-glm-4-5-air",
+      "legacyMpName": "mp-zai-glm-4-5-air",
+      "mpName": "mp-zai-glm-4-5-air",
+      "model": "zai/glm-4.5-air",
+      "provider": "zai",
+      "upstreamModel": "glm-4.5-air",
+      "displayName": "Z.ai GLM-4.5-Air",
+      "description": "Verified on this account; lighter and faster GLM 4.5 variant.",
+      "effort": "low",
+      "tags": [
+        "fast",
+        "cheap",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-6",
+      "loomSubagentName": "loom-subagent-zai-glm-4-6",
+      "legacyMpName": "mp-zai-glm-4-6",
+      "mpName": "mp-zai-glm-4-6",
+      "model": "zai/glm-4.6",
+      "provider": "zai",
+      "upstreamModel": "glm-4.6",
+      "displayName": "Z.ai GLM-4.6",
+      "description": "Verified on this account; newer GLM 4.x general worker.",
+      "effort": "medium",
+      "tags": [
+        "general",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-7",
+      "loomSubagentName": "loom-subagent-zai-glm-4-7",
+      "legacyMpName": "mp-zai-glm-4-7",
+      "mpName": "mp-zai-glm-4-7",
+      "model": "zai/glm-4.7",
+      "provider": "zai",
+      "upstreamModel": "glm-4.7",
+      "displayName": "Z.ai GLM-4.7",
+      "description": "Verified on this account; strongest GLM 4.x model currently listed.",
+      "effort": "medium",
+      "tags": [
+        "general",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-5",
+      "loomSubagentName": "loom-subagent-zai-glm-5",
+      "legacyMpName": "mp-zai-glm-5",
+      "mpName": "mp-zai-glm-5",
+      "model": "zai/glm-5",
+      "provider": "zai",
+      "upstreamModel": "glm-5",
+      "displayName": "Z.ai GLM-5",
+      "description": "Verified on this account; high-capability GLM 5 worker.",
+      "effort": "high",
+      "tags": [
+        "reasoning",
+        "deep",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-5-turbo",
+      "loomSubagentName": "loom-subagent-zai-glm-5-turbo",
+      "legacyMpName": "mp-zai-glm-5-turbo",
+      "mpName": "mp-zai-glm-5-turbo",
+      "model": "zai/glm-5-turbo",
+      "provider": "zai",
+      "upstreamModel": "glm-5-turbo",
+      "displayName": "Z.ai GLM-5-Turbo",
+      "description": "Verified on this account; balanced default GLM 5 worker for agent tasks.",
+      "effort": "medium",
+      "tags": [
+        "general",
+        "budget",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-5-1",
+      "loomSubagentName": "loom-subagent-zai-glm-5-1",
+      "legacyMpName": "mp-zai-glm-5-1",
+      "mpName": "mp-zai-glm-5-1",
+      "model": "zai/glm-5.1",
+      "provider": "zai",
+      "upstreamModel": "glm-5.1",
+      "displayName": "Z.ai GLM-5.1",
+      "description": "Verified on this account; newest GLM 5.x model currently listed.",
+      "effort": "high",
+      "tags": [
+        "reasoning",
+        "general",
+        "verified",
+        "latest"
+      ]
+    },
+    {
+      "name": "loom-subagent-openai-gpt-5-4",
+      "loomSubagentName": "loom-subagent-openai-gpt-5-4",
+      "legacyMpName": "mp-openai-gpt-5-4",
+      "mpName": "mp-openai-gpt-5-4",
+      "model": "openai/gpt-5.4",
+      "provider": "openai",
+      "upstreamModel": "gpt-5.4",
+      "displayName": "OpenAI GPT-5.4",
+      "description": "Primary Codex OAuth model for high-capability coding work",
+      "effort": "high",
+      "tags": [
+        "coding",
+        "general",
+        "codex"
+      ]
+    },
+    {
+      "name": "loom-subagent-openai-gpt-5-codex-mini",
+      "loomSubagentName": "loom-subagent-openai-gpt-5-codex-mini",
+      "legacyMpName": "mp-openai-gpt-5-codex-mini",
+      "mpName": "mp-openai-gpt-5-codex-mini",
+      "model": "openai/gpt-5-codex-mini",
+      "provider": "openai",
+      "upstreamModel": "gpt-5-codex-mini",
+      "displayName": "OpenAI GPT-5 Codex Mini",
+      "description": "Faster Codex-optimized worker available through Codex OAuth",
+      "effort": "medium",
+      "tags": [
+        "coding",
+        "fast",
+        "codex"
+      ]
+    },
+    {
+      "name": "loom-subagent-openai-gpt-5-1-codex-mini",
+      "loomSubagentName": "loom-subagent-openai-gpt-5-1-codex-mini",
+      "legacyMpName": "mp-openai-gpt-5-1-codex-mini",
+      "mpName": "mp-openai-gpt-5-1-codex-mini",
+      "model": "openai/gpt-5.1-codex-mini",
+      "provider": "openai",
+      "upstreamModel": "gpt-5.1-codex-mini",
+      "displayName": "OpenAI GPT-5.1 Codex Mini",
+      "description": "Older, cheaper Codex mini worker retained in the local Codex catalog",
+      "effort": "medium",
+      "tags": [
+        "fast",
+        "cheap",
+        "codex"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-6v",
+      "loomSubagentName": "loom-subagent-zai-glm-4-6v",
+      "legacyMpName": "mp-zai-glm-4-6v",
+      "mpName": "mp-zai-glm-4-6v",
+      "model": "zai/glm-4.6v",
+      "provider": "zai",
+      "upstreamModel": "glm-4.6v",
+      "displayName": "Z.ai GLM-4.6v",
+      "description": "Verified on this account; GLM 4.6 vision model with image understanding.",
+      "effort": "medium",
+      "tags": [
+        "vision",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-7-flash",
+      "loomSubagentName": "loom-subagent-zai-glm-4-7-flash",
+      "legacyMpName": "mp-zai-glm-4-7-flash",
+      "mpName": "mp-zai-glm-4-7-flash",
+      "model": "zai/glm-4.7-flash",
+      "provider": "zai",
+      "upstreamModel": "glm-4.7-flash",
+      "displayName": "Z.ai GLM-4.7-Flash",
+      "description": "Free flash model from Z.ai; zero cost, useful for cheap parallel sweeps.",
+      "effort": "low",
+      "tags": [
+        "fast",
+        "cheap",
+        "free"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-5v-turbo",
+      "loomSubagentName": "loom-subagent-zai-glm-5v-turbo",
+      "legacyMpName": "mp-zai-glm-5v-turbo",
+      "mpName": "mp-zai-glm-5v-turbo",
+      "model": "zai/glm-5v-turbo",
+      "provider": "zai",
+      "upstreamModel": "glm-5v-turbo",
+      "displayName": "Z.ai GLM-5v-Turbo",
+      "description": "Vision variant of GLM-5-Turbo; image understanding with turbo speed.",
+      "effort": "medium",
+      "tags": [
+        "vision",
+        "budget",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-5v",
+      "loomSubagentName": "loom-subagent-zai-glm-4-5v",
+      "legacyMpName": "mp-zai-glm-4-5v",
+      "mpName": "mp-zai-glm-4-5v",
+      "model": "zai/glm-4.5v",
+      "provider": "zai",
+      "upstreamModel": "glm-4.5v",
+      "displayName": "Z.ai GLM-4.5v",
+      "description": "Legacy GLM 4.5 vision model with image understanding.",
+      "effort": "low",
+      "tags": [
+        "vision",
+        "legacy"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-plus",
+      "loomSubagentName": "loom-subagent-zai-glm-4-plus",
+      "legacyMpName": "mp-zai-glm-4-plus",
+      "mpName": "mp-zai-glm-4-plus",
+      "model": "zai/glm-4-plus",
+      "provider": "zai",
+      "upstreamModel": "glm-4-plus",
+      "displayName": "Z.ai GLM-4-Plus",
+      "description": "High-concurrency (20) GLM 4 Plus worker for bulk parallel sweeps.",
+      "effort": "medium",
+      "tags": [
+        "general",
+        "high-concurrency",
+        "legacy"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-5-airx",
+      "loomSubagentName": "loom-subagent-zai-glm-4-5-airx",
+      "legacyMpName": "mp-zai-glm-4-5-airx",
+      "mpName": "mp-zai-glm-4-5-airx",
+      "model": "zai/glm-4.5-airx",
+      "provider": "zai",
+      "upstreamModel": "glm-4.5-airx",
+      "displayName": "Z.ai GLM-4.5-AirX",
+      "description": "Lighter and faster GLM 4.5 AirX variant with concurrency 5.",
+      "effort": "low",
+      "tags": [
+        "fast",
+        "cheap"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-5-flash",
+      "loomSubagentName": "loom-subagent-zai-glm-4-5-flash",
+      "legacyMpName": "mp-zai-glm-4-5-flash",
+      "mpName": "mp-zai-glm-4-5-flash",
+      "model": "zai/glm-4.5-flash",
+      "provider": "zai",
+      "upstreamModel": "glm-4.5-flash",
+      "displayName": "Z.ai GLM-4.5-Flash",
+      "description": "Ultra-fast GLM 4.5 flash model for quick lightweight tasks.",
+      "effort": "low",
+      "tags": [
+        "fast",
+        "cheap",
+        "flash"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-6v-flash",
+      "loomSubagentName": "loom-subagent-zai-glm-4-6v-flash",
+      "legacyMpName": "mp-zai-glm-4-6v-flash",
+      "mpName": "mp-zai-glm-4-6v-flash",
+      "model": "zai/glm-4.6v-flash",
+      "provider": "zai",
+      "upstreamModel": "glm-4.6v-flash",
+      "displayName": "Z.ai GLM-4.6V-Flash",
+      "description": "FREE GLM 4.6 vision flash model for zero-cost image understanding.",
+      "effort": "low",
+      "tags": [
+        "vision",
+        "cheap",
+        "free"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-6v-flashx",
+      "loomSubagentName": "loom-subagent-zai-glm-4-6v-flashx",
+      "legacyMpName": "mp-zai-glm-4-6v-flashx",
+      "mpName": "mp-zai-glm-4-6v-flashx",
+      "model": "zai/glm-4.6v-flashx",
+      "provider": "zai",
+      "upstreamModel": "glm-4.6v-flashx",
+      "displayName": "Z.ai GLM-4.6V-FlashX",
+      "description": "Enhanced GLM 4.6 vision flash model with concurrency 3.",
+      "effort": "low",
+      "tags": [
+        "vision",
+        "fast"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-4-7-flashx",
+      "loomSubagentName": "loom-subagent-zai-glm-4-7-flashx",
+      "legacyMpName": "mp-zai-glm-4-7-flashx",
+      "mpName": "mp-zai-glm-4-7-flashx",
+      "model": "zai/glm-4.7-flashx",
+      "provider": "zai",
+      "upstreamModel": "glm-4.7-flashx",
+      "displayName": "Z.ai GLM-4.7-FlashX",
+      "description": "Enhanced GLM 4.7 flash model with better quality than GLM-4.7-Flash.",
+      "effort": "low",
+      "tags": [
+        "fast",
+        "cheap"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-ocr",
+      "loomSubagentName": "loom-subagent-zai-glm-ocr",
+      "legacyMpName": "mp-zai-glm-ocr",
+      "mpName": "mp-zai-glm-ocr",
+      "model": "zai/glm-ocr",
+      "provider": "zai",
+      "upstreamModel": "glm-ocr",
+      "displayName": "Z.ai GLM-OCR",
+      "description": "Specialized OCR model for text extraction from images and documents.",
+      "effort": "low",
+      "tags": [
+        "ocr",
+        "vision",
+        "specialized"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-asr-2512",
+      "loomSubagentName": "loom-subagent-zai-glm-asr-2512",
+      "legacyMpName": "mp-zai-glm-asr-2512",
+      "mpName": "mp-zai-glm-asr-2512",
+      "model": "zai/glm-asr-2512",
+      "provider": "zai",
+      "upstreamModel": "glm-asr-2512",
+      "displayName": "Z.ai GLM-ASR-2512",
+      "description": "Specialized ASR model for audio transcription and speech understanding.",
+      "effort": "low",
+      "tags": [
+        "audio",
+        "asr",
+        "specialized"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-glm-image",
+      "loomSubagentName": "loom-subagent-zai-glm-image",
+      "legacyMpName": "mp-zai-glm-image",
+      "mpName": "mp-zai-glm-image",
+      "model": "zai/glm-image",
+      "provider": "zai",
+      "upstreamModel": "glm-image",
+      "displayName": "Z.ai GLM-Image",
+      "description": "Specialized image generation model for creating and editing images.",
+      "effort": "low",
+      "tags": [
+        "image-gen",
+        "specialized"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-cogview-4-250304",
+      "loomSubagentName": "loom-subagent-zai-cogview-4-250304",
+      "legacyMpName": "mp-zai-cogview-4-250304",
+      "mpName": "mp-zai-cogview-4-250304",
+      "model": "zai/cogview-4-250304",
+      "provider": "zai",
+      "upstreamModel": "cogview-4-250304",
+      "displayName": "Z.ai CogView-4-250304",
+      "description": "Dedicated text-to-image generation model with concurrency 5.",
+      "effort": "low",
+      "tags": [
+        "image-gen",
+        "specialized"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-autoglm-phone-multilingual",
+      "loomSubagentName": "loom-subagent-zai-autoglm-phone-multilingual",
+      "legacyMpName": "mp-zai-autoglm-phone-multilingual",
+      "mpName": "mp-zai-autoglm-phone-multilingual",
+      "model": "zai/autoglm-phone-multilingual",
+      "provider": "zai",
+      "upstreamModel": "autoglm-phone-multilingual",
+      "displayName": "Z.ai AutoGLM-Phone-Multilingual",
+      "description": "Specialized mobile phone GUI automation model across multiple languages.",
+      "effort": "medium",
+      "tags": [
+        "automation",
+        "phone",
+        "specialized",
+        "multilingual"
+      ]
+    },
+    {
+      "name": "loom-subagent-anthropic-claude-opus-4-6",
+      "loomSubagentName": "loom-subagent-anthropic-claude-opus-4-6",
+      "legacyMpName": "mp-anthropic-claude-opus-4-6",
+      "mpName": "mp-anthropic-claude-opus-4-6",
+      "model": "anthropic/claude-opus-4-6",
+      "provider": "anthropic",
+      "upstreamModel": "claude-opus-4-6",
+      "displayName": "Anthropic Opus 4.6",
+      "description": "Legacy Opus 4.6 model; step-change improvement in agentic coding over earlier models.",
+      "effort": "high",
+      "tags": [
+        "reasoning",
+        "deep",
+        "legacy",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-anthropic-claude-sonnet-4-5-20250929",
+      "loomSubagentName": "loom-subagent-anthropic-claude-sonnet-4-5-20250929",
+      "legacyMpName": "mp-anthropic-claude-sonnet-4-5-20250929",
+      "mpName": "mp-anthropic-claude-sonnet-4-5-20250929",
+      "model": "anthropic/claude-sonnet-4-5-20250929",
+      "provider": "anthropic",
+      "upstreamModel": "claude-sonnet-4-5-20250929",
+      "displayName": "Anthropic Sonnet 4.5",
+      "description": "Legacy Sonnet 4.5 model with extended thinking support.",
+      "effort": "medium",
+      "tags": [
+        "coding",
+        "general",
+        "legacy",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-anthropic-claude-opus-4-5-20251101",
+      "loomSubagentName": "loom-subagent-anthropic-claude-opus-4-5-20251101",
+      "legacyMpName": "mp-anthropic-claude-opus-4-5-20251101",
+      "mpName": "mp-anthropic-claude-opus-4-5-20251101",
+      "model": "anthropic/claude-opus-4-5-20251101",
+      "provider": "anthropic",
+      "upstreamModel": "claude-opus-4-5-20251101",
+      "displayName": "Anthropic Opus 4.5",
+      "description": "Legacy Opus 4.5 model with extended thinking and high capability.",
+      "effort": "high",
+      "tags": [
+        "reasoning",
+        "deep",
+        "legacy",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-anthropic-claude-opus-4-1-20250805",
+      "loomSubagentName": "loom-subagent-anthropic-claude-opus-4-1-20250805",
+      "legacyMpName": "mp-anthropic-claude-opus-4-1-20250805",
+      "mpName": "mp-anthropic-claude-opus-4-1-20250805",
+      "model": "anthropic/claude-opus-4-1-20250805",
+      "provider": "anthropic",
+      "upstreamModel": "claude-opus-4-1-20250805",
+      "displayName": "Anthropic Opus 4.1",
+      "description": "Legacy Opus 4.1 model with extended thinking support.",
+      "effort": "high",
+      "tags": [
+        "reasoning",
+        "deep",
+        "legacy",
+        "verified"
+      ]
+    },
+    {
+      "name": "loom-subagent-zai-cogvideox-3",
+      "loomSubagentName": "loom-subagent-zai-cogvideox-3",
+      "legacyMpName": "mp-zai-cogvideox-3",
+      "mpName": "mp-zai-cogvideox-3",
+      "model": "zai/cogvideox-3",
+      "provider": "zai",
+      "upstreamModel": "cogvideox-3",
+      "displayName": "Z.ai CogVideoX-3",
+      "description": "Video generation model with frame synthesis capability. Requires resource package.",
+      "effort": "low",
+      "tags": [
+        "video-gen",
+        "specialized",
+        "verified"
+      ]
+    }
+  ]
+}
+

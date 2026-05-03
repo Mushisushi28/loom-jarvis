@@ -1,0 +1,222 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    loom-canary WSL2 VM launcher — spawns claude inside the isolated loom-canary-vm WSL2 distro.
+
+.DESCRIPTION
+    Replaces start-sandbox.ps1 LoomCanary-user path with a proper WSL2 kernel-isolated VM.
+
+    Isolation:
+      - Own Linux kernel (WSL2 hypervisor)
+      - Own PID + network namespace (NAT via vEthernet)
+      - /mnt/c automount DISABLED inside the distro (see Step 2 in vm-options.md)
+      - Runs as 'canary' user inside the distro (non-root)
+
+    Limitations vs full VM:
+      - Host can read distro fs via \\wsl$\loom-canary-vm (mitigated: distro has no host secrets)
+      - Shared CPU/RAM with host
+      - localhost forwarding configurable via .wslconfig
+
+    Prerequisite: run Step 1-3 from vm-options.md to register + harden the distro.
+
+.PARAMETER Action
+    start     (default) — launch canary WSL2 session
+    provision — register + harden loom-canary-vm distro (one-time setup)
+    teardown  — unregister loom-canary-vm (irreversible)
+
+.EXAMPLE
+    .\start-vm-sandbox.ps1
+    .\start-vm-sandbox.ps1 -Action provision
+    .\start-vm-sandbox.ps1 -Action teardown
+#>
+
+param(
+    [ValidateSet("start","provision","teardown")]
+    [string]$Action = "start"
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+# ── Paths ────────────────────────────────────────────────────────────────────
+$DistroName  = "loom-canary-vm"
+$WslRoot     = "C:\Users\isaac\.loom\canary\wsl-root"
+$TempBase    = "C:\Temp"
+$ExportTar   = "$TempBase\ubuntu-base-canary.tar"
+$LoomBase    = "C:\Users\isaac\.loom\canary"
+$ScratchDir  = "$LoomBase\scratch"
+$LogFile     = "C:\Users\isaac\.loom\loom-core\logs\loom-canary.log"
+
+function Write-Log {
+    param([string]$Msg)
+    $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    $line = "[$ts] [vm-sandbox] $Msg"
+    Write-Host $line
+    Add-Content -Path $LogFile -Value $line -ErrorAction SilentlyContinue
+}
+
+function Test-DistroRegistered {
+    $list = wsl -l --quiet 2>&1
+    return ($list -match $DistroName)
+}
+
+Write-Log "loom-canary WSL2 launcher starting. Action=$Action"
+
+# ── PROVISION (one-time setup) ───────────────────────────────────────────────
+if ($Action -eq "provision") {
+    Write-Log "PROVISION: Registering $DistroName as isolated WSL2 distro"
+
+    if (Test-DistroRegistered) {
+        Write-Log "ERROR: $DistroName already registered. Teardown first if you want to reprovision."
+        exit 1
+    }
+
+    # Ensure temp dir
+    if (-not (Test-Path $TempBase)) { New-Item -ItemType Directory -Force -Path $TempBase | Out-Null }
+
+    # Export Ubuntu-24.04 as base image (reuses existing distro, doesn't touch it)
+    Write-Log "Exporting Ubuntu-24.04 as base image to $ExportTar ..."
+    if (-not (Test-Path $ExportTar)) {
+        wsl --export Ubuntu-24.04 $ExportTar
+        Write-Log "Export complete: $ExportTar"
+    } else {
+        Write-Log "Export already exists at $ExportTar — reusing."
+    }
+
+    # Create wsl-root dir
+    New-Item -ItemType Directory -Force -Path $WslRoot | Out-Null
+
+    # Import as loom-canary-vm
+    Write-Log "Importing as $DistroName into $WslRoot ..."
+    wsl --import $DistroName $WslRoot $ExportTar --version 2
+    Write-Log "Import complete."
+
+    # Harden: create canary user, disable /mnt/c automount
+    Write-Log "Hardening distro: creating canary user + disabling automount ..."
+    $hardenScript = @'
+#!/bin/bash
+set -e
+# Create canary user if not exists
+id canary 2>/dev/null || useradd -m -s /bin/bash canary
+
+# Disable /mnt/c automount and set default user
+cat > /etc/wsl.conf << 'WSLCONF'
+[automount]
+enabled = false
+
+[user]
+default = canary
+
+[interop]
+appendWindowsPath = false
+WSLCONF
+
+echo "Harden complete. wsl.conf written."
+'@
+    $hardenScript | wsl -d $DistroName -- bash
+    Write-Log "Hardening done. Terminating to reload wsl.conf ..."
+    wsl --terminate $DistroName
+
+    # Install Node.js + claude CLI
+    Write-Log "Installing Node.js 20 + claude CLI inside $DistroName ..."
+    $installScript = @'
+#!/bin/bash
+set -e
+export DEBIAN_FRONTEND=noninteractive
+
+# Node.js 20 via NodeSource
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+apt-get install -y nodejs
+
+# claude CLI
+npm install -g @anthropic-ai/claude-code
+
+echo "claude version: $(claude --version 2>/dev/null || echo unknown)"
+echo "Install complete."
+'@
+    $installScript | wsl -d $DistroName --user root -- bash
+    Write-Log "Node + claude install complete."
+
+    Write-Log "PROVISION DONE. Run: .\start-vm-sandbox.ps1 to launch canary."
+    exit 0
+}
+
+# ── TEARDOWN ────────────────────────────────────────────────────────────────
+if ($Action -eq "teardown") {
+    $confirm = Read-Host "This will UNREGISTER $DistroName and DELETE its filesystem. Type YES to confirm"
+    if ($confirm -ne "YES") { Write-Log "Teardown cancelled."; exit 0 }
+
+    if (Test-DistroRegistered) {
+        wsl --terminate $DistroName -ErrorAction SilentlyContinue
+        wsl --unregister $DistroName
+        Write-Log "Distro $DistroName unregistered."
+    } else {
+        Write-Log "Distro $DistroName not found — nothing to unregister."
+    }
+
+    if (Test-Path $WslRoot) {
+        Remove-Item $WslRoot -Recurse -Force
+        Write-Log "Removed $WslRoot"
+    }
+    exit 0
+}
+
+# ── START ───────────────────────────────────────────────────────────────────
+if (-not (Test-DistroRegistered)) {
+    Write-Log "ERROR: $DistroName is not registered. Run: .\start-vm-sandbox.ps1 -Action provision"
+    Write-Host "PROVISION REQUIRED: .\start-vm-sandbox.ps1 -Action provision" -ForegroundColor Yellow
+    exit 1
+}
+
+Write-Log "Starting canary session in WSL2 distro: $DistroName"
+
+# Write canvas rect (preserved from original launcher for canvas pinning)
+$canvasRectPath = "C:\Users\Public\loom-canvas-rect.json"
+$canvasRect = @{
+    label  = "loom-virtual-0"
+    x      = 3000
+    y      = 0
+    width  = 1920
+    height = 1080
+    device = "\\.\DISPLAY25"
+} | ConvertTo-Json -Compress
+Set-Content -Path $canvasRectPath -Value $canvasRect -Encoding UTF8
+Write-Log "Canvas rect written: x=3000 y=0 1920x1080"
+
+# Prefer Windows Terminal for canvas placement
+$wtPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\wt.exe"
+$hasWT  = Test-Path $wtPath
+
+$wslCmd = "wsl -d $DistroName"
+
+if ($hasWT) {
+    Write-Log "Launching via Windows Terminal at pos 3000,0 ..."
+    $wtArgs = "--pos 3000,0 --size 220,50 -- $wslCmd"
+    Start-Process -FilePath $wtPath -ArgumentList $wtArgs -Wait:$false
+} else {
+    Write-Log "Launching WSL2 session (no Windows Terminal, no canvas placement) ..."
+    Start-Process -FilePath "wsl.exe" -ArgumentList "-d", $DistroName -Wait:$false
+}
+
+# Record run
+$ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+$stateTs = (Get-Date -Format "o")
+Set-Content -Path "$ScratchDir\last-run.txt" -Value "last_launch=$ts primitive=wsl2 distro=$DistroName pinned_canvas=virtual-0"
+Write-Log "Session launched. scratch/last-run.txt updated."
+
+# Update state.json
+$canaryStatePath = "$LoomBase\state\state.json"
+if (Test-Path $canaryStatePath) {
+    try {
+        $canaryState = Get-Content $canaryStatePath -Raw | ConvertFrom-Json
+        $canaryState | Add-Member -NotePropertyName "primitive"    -NotePropertyValue "wsl2-distro"    -Force
+        $canaryState | Add-Member -NotePropertyName "vm_mode"      -NotePropertyValue "wsl2"           -Force
+        $canaryState | Add-Member -NotePropertyName "wsl_distro"   -NotePropertyValue $DistroName      -Force
+        $canaryState | Add-Member -NotePropertyName "last_launch"  -NotePropertyValue $stateTs         -Force
+        $canaryState | Add-Member -NotePropertyName "pinned_canvas" -NotePropertyValue "virtual-0"     -Force
+        $canaryState | ConvertTo-Json -Depth 10 | Set-Content $canaryStatePath -Encoding UTF8
+        Write-Log "state.json updated: vm_mode=wsl2 distro=$DistroName"
+    } catch {
+        Write-Log "WARN: Could not update state.json: $_"
+    }
+}

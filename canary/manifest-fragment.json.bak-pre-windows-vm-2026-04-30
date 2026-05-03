@@ -1,0 +1,28 @@
+{
+  "_comment": "Merge this object into loom-core/manifest.json subsystems array",
+  "name": "loom-canary",
+  "layer": "loom-exec",
+  "mode": "on-demand",
+  "entry": {
+    "kind": "powershell",
+    "command": "C:/Users/isaac/.loom/canary/launcher/start-vm-sandbox.ps1",
+    "args": []
+  },
+  "healthcheck": {
+    "kind": "file",
+    "path": "C:/Users/isaac/.loom/canary/scratch/last-run.txt",
+    "tolerance_ms": 86400000
+  },
+  "depends_on": [],
+  "log": "C:/Users/isaac/.loom/loom-core/logs/loom-canary.log",
+  "always_on": false,
+  "status": "scaffold",
+  "primitive": "wsl2-distro",
+  "vm_mode": "wsl2",
+  "wsl_distro": "loom-canary-vm",
+  "wsl_root": "C:/Users/isaac/.loom/canary/wsl-root",
+  "sandbox_user": "LoomCanary",
+  "scratch_dir": "C:/Users/isaac/.loom/canary/scratch",
+  "provision_cmd": "C:/Users/isaac/.loom/canary/launcher/start-vm-sandbox.ps1 -Action provision",
+  "notes": "Windows 11 Home — WSL2 (VirtualMachinePlatform) already enabled. Upgraded from LoomCanary local-user to dedicated wsl2 distro (loom-canary-vm) for kernel-level isolation. Run provision_cmd once to register distro. Old local-user path preserved in start-sandbox.ps1 (bak). Research: vm-options.md"
+}

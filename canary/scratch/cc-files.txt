@@ -1,0 +1,16 @@
+﻿
+FullName                                                                             
+--------                                                                             
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\cli-wrapper...
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\install.cjs   
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\LICENSE.md    
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\package.json  
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\README.md     
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\sdk-tools.d.ts
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\bin\claude.exe
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\node_module...
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\node_module...
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\node_module...
+C:\Users\LoomCanary\.npm-canary\node_modules\@anthropic-ai\claude-code\node_module...
+
+

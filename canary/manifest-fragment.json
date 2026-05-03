@@ -1,0 +1,38 @@
+{
+  "_comment": "Merge this object into loom-core/manifest.json subsystems array",
+  "name": "loom-canary",
+  "layer": "loom-exec",
+  "mode": "on-demand",
+  "entry": {
+    "kind": "powershell",
+    "command": "C:/Users/isaac/.loom/canary/launcher/start-vm-sandbox-windows.ps1",
+    "args": []
+  },
+  "healthcheck": {
+    "kind": "file",
+    "path": "C:/Users/isaac/.loom/canary/scratch/last-run.txt",
+    "tolerance_ms": 86400000
+  },
+  "depends_on": [],
+  "log": "C:/Users/isaac/.loom/loom-core/logs/loom-canary.log",
+  "always_on": false,
+  "status": "phase2-windows-vm",
+  "primitive": "virtualbox",
+  "vm_mode": "virtualbox",
+  "vm_name": "loom-canary-win",
+  "vm_disk_dir": "C:/Users/isaac/.loom/canary/vm-disk",
+  "launcher": "C:/Users/isaac/.loom/canary/launcher/start-vm-sandbox-windows.ps1",
+  "guest_install": "C:/Users/isaac/.loom/canary/claude-install/guest-install.ps1",
+  "sandbox_user": "WinDev",
+  "scratch_dir": "C:/Users/isaac/.loom/canary/scratch",
+  "canvas": {
+    "device": "\\\\.\\DISPLAY25",
+    "x": 3000,
+    "y": 0,
+    "width": 1920,
+    "height": 1080,
+    "label": "loom-virtual-0"
+  },
+  "provision_cmd": "C:/Users/isaac/.loom/canary/launcher/start-vm-sandbox-windows.ps1 -Action provision",
+  "notes": "Windows 11 Home — VirtualBox + MS WinDev2407Eval OVA (90-day eval). Pivoted from WSL2 (Linux) to real Windows guest per Isaac 2026-04-30. VBoxManage auto-detected. Canvas pin via Win32 FindWindow+MoveWindow. WSL2 launcher preserved at start-vm-sandbox-wsl2.ps1.disabled."
+}

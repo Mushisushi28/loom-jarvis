@@ -1,0 +1,4 @@
+﻿version: The system cannot find the path specified.
+has_claudeAiOauth: True
+expiresAt: 1777546566384
+now_ms: 1777531710118

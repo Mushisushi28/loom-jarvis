@@ -1,0 +1,12 @@
+{
+  "hooks": {},
+  "statusLine": null,
+  "mcpServers": {
+    "loom-computer-use": {
+      "command": "node",
+      "args": [
+        "C:\\Users\\isaac\\.loom\\computer-use\\index.mjs"
+      ]
+    }
+  }
+}

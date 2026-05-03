@@ -1,0 +1,195 @@
+﻿# loom-tick.ps1
+# JARVIS Loom persistent scheduler - runs every minute via Windows Task Scheduler.
+# Reads schedule.jsonl, fires due rows. Local rows -> inbox/<ts>-<id>.md.
+# Remote rows (to=m1, friday, edith) -> SCP to peer host's ~/.claude/loom/inbox/.
+# Marks rows fired=true (local) or routed=true (remote) in-place.
+#
+# Storage: C:\Users\isaac\.claude\loom\schedule.jsonl
+# Inbox:   C:\Users\isaac\.claude\loom\inbox\<ts>-<id>.md
+# Log:     C:\Users\isaac\.claude\loom\logs\loom-tick.log
+
+$ErrorActionPreference = 'Stop'
+
+$LoomDir   = 'C:\Users\isaac\.claude\loom'
+$Queue     = Join-Path $LoomDir 'schedule.jsonl'
+$InboxDir  = Join-Path $LoomDir 'inbox'
+$LogDir    = Join-Path $LoomDir 'logs'
+$LogFile   = Join-Path $LogDir 'loom-tick.log'
+$StagingDir = Join-Path $LoomDir 'outbound'
+
+if (-not (Test-Path $InboxDir))   { New-Item -ItemType Directory -Force -Path $InboxDir   | Out-Null }
+if (-not (Test-Path $LogDir))     { New-Item -ItemType Directory -Force -Path $LogDir     | Out-Null }
+if (-not (Test-Path $StagingDir)) { New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null }
+if (-not (Test-Path $Queue))      { Set-Content -Path $Queue -Value '' -Encoding UTF8 -NoNewline; exit 0 }
+
+# Peer routing table. Add hosts here as new agents come online.
+$Peers = @{
+    'm1'     = @{ ssh_target = 'jesse.dobson@192.168.68.77'; remote_inbox = '.claude/loom/inbox' }
+    'friday' = @{ ssh_target = 'root@ayla';                   remote_inbox = '.claude/loom/inbox' }
+}
+
+function Write-Log([string]$msg) {
+    $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
+    Add-Content -Path $LogFile -Value "[$stamp] $msg" -Encoding UTF8
+}
+
+function Build-InboxBody($row) {
+    $body = @()
+    $body += "# Loom Inbox Message"
+    $body += ""
+    $body += "- id: $($row.id)"
+    $body += "- scheduled_for: $($row.fire_at)"
+    $body += "- fired_at: $(Get-Date -Format 'o')"
+    $body += "- channel: $($row.channel)"
+    $body += "- owner: $($row.owner)"
+    if ($row.PSObject.Properties.Name -contains 'from' -and $row.from) {
+        $body += "- from: $($row.from)"
+    }
+    if ($row.PSObject.Properties.Name -contains 'to' -and $row.to) {
+        $body += "- to: $($row.to)"
+    }
+    if ($row.PSObject.Properties.Name -contains 'reply_to' -and $row.reply_to) {
+        $body += "- reply_to: $($row.reply_to)"
+    }
+    $body += ""
+    $body += "## Prompt"
+    $body += ""
+    $body += "$($row.prompt)"
+    return ($body -join "`r`n")
+}
+
+function Push-ToPeer([string]$peerName, [string]$localFile, [string]$fileName) {
+    $peer = $Peers[$peerName]
+    if (-not $peer) {
+        Write-Log "PEER_UNKNOWN: $peerName"
+        return $false
+    }
+    $sshTarget   = $peer.ssh_target
+    # NOTE: remote_inbox is a relative path (no leading ~ or /) so it's
+    # interpreted relative to the SSH user's home dir on the remote box.
+    # This sidesteps shell quoting issues where ~ doesn't expand inside
+    # single-quoted strings on zsh/bash.
+    $remoteInbox = $peer.remote_inbox
+    # Two-phase atomic delivery: scp to .partial, then ssh mv to final name.
+    # This prevents the receiver's MCP from picking the file up mid-write.
+    $remoteFinal   = "$remoteInbox/$fileName"
+    $remotePartial = "$remoteFinal.partial"
+    try {
+        & scp -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new $localFile "${sshTarget}:${remotePartial}" 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "SCP_FAIL: peer=$peerName file=$fileName exit=$LASTEXITCODE"
+            return $false
+        }
+        # File names are alphanumerics + dash + dot only (we sanitize ID upstream),
+        # so no shell escaping is needed for the mv command.
+        $mvCmd = "mv $remotePartial $remoteFinal"
+        & ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new $sshTarget $mvCmd 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "SSH_MV_FAIL: peer=$peerName file=$fileName exit=$LASTEXITCODE"
+            return $false
+        }
+        Write-Log "ROUTED: peer=$peerName -> ${sshTarget}:${remoteFinal}"
+        return $true
+    } catch {
+        Write-Log "ROUTE_EXCEPTION: peer=$peerName err=$($_.Exception.Message)"
+        return $false
+    }
+}
+
+$now = Get-Date
+$lines = Get-Content -Path $Queue -Encoding UTF8 -ErrorAction SilentlyContinue
+if (-not $lines) { exit 0 }
+
+$rewritten = New-Object System.Collections.Generic.List[string]
+$firedCount  = 0
+$routedCount = 0
+
+foreach ($line in $lines) {
+    $trimmed = $line.Trim()
+    if (-not $trimmed) { continue }
+
+    try {
+        $row = $trimmed | ConvertFrom-Json
+    } catch {
+        Write-Log "SKIP_BAD_JSON: $trimmed"
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    if ($row.fired -eq $true -or $row.routed -eq $true) {
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    $fireAt = $null
+    try { $fireAt = [datetimeoffset]::Parse($row.fire_at).LocalDateTime } catch {
+        Write-Log "SKIP_BAD_DATE: id=$($row.id) fire_at=$($row.fire_at)"
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    if ($now -lt $fireAt) {
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    # Determine destination. Default = local.
+    $to = $null
+    if ($row.PSObject.Properties.Name -contains 'to') { $to = $row.to }
+    if (-not $to -or $to -eq '' -or $to -eq 'local' -or $to -eq 'jarvis') {
+        # ---- LOCAL DELIVERY (existing behavior) ----
+        $ts = (Get-Date -Format 'yyyyMMddHHmmss')
+        $safeId = ($row.id -replace '[^a-zA-Z0-9-]', '')
+        $inboxFile = Join-Path $InboxDir "$ts-$safeId.md"
+        Set-Content -Path $inboxFile -Value (Build-InboxBody $row) -Encoding UTF8
+
+        if ($row.channel -eq 'telegram') {
+            try {
+                $relayUrl = 'http://127.0.0.1:18766/sendMessage'
+                $payload = @{
+                    chat_id = 7949309437
+                    text    = "[Loom] $($row.prompt)"
+                } | ConvertTo-Json -Compress
+                Invoke-RestMethod -Uri $relayUrl -Method POST -Body $payload -ContentType 'application/json' -TimeoutSec 5 | Out-Null
+                Write-Log "TG_SENT: id=$($row.id)"
+            } catch {
+                Write-Log "TG_FAIL: id=$($row.id) err=$($_.Exception.Message)"
+            }
+        }
+
+        $row | Add-Member -NotePropertyName fired    -NotePropertyValue $true                   -Force
+        $row | Add-Member -NotePropertyName fired_at -NotePropertyValue (Get-Date -Format 'o')  -Force
+        $rewritten.Add(($row | ConvertTo-Json -Compress -Depth 6))
+        $firedCount++
+        Write-Log "FIRED: id=$($row.id) -> $inboxFile"
+        continue
+    }
+
+    # ---- REMOTE DELIVERY ----
+    $ts = (Get-Date -Format 'yyyyMMddHHmmss')
+    $safeId = ($row.id -replace '[^a-zA-Z0-9-]', '')
+    $stagingFile = Join-Path $StagingDir "$ts-$safeId.md"
+    Set-Content -Path $stagingFile -Value (Build-InboxBody $row) -Encoding UTF8
+
+    $ok = Push-ToPeer -peerName $to -localFile $stagingFile -fileName "$ts-$safeId.md"
+    if ($ok) {
+        $row | Add-Member -NotePropertyName routed     -NotePropertyValue $true                   -Force
+        $row | Add-Member -NotePropertyName routed_at  -NotePropertyValue (Get-Date -Format 'o')  -Force
+        $rewritten.Add(($row | ConvertTo-Json -Compress -Depth 6))
+        $routedCount++
+        # Keep staging file as a sent-archive; comment out next line to delete instead.
+        # Remove-Item -Force $stagingFile -ErrorAction SilentlyContinue
+    } else {
+        # Leave the row un-marked so the next tick retries.
+        $rewritten.Add($trimmed)
+        Write-Log "ROUTE_RETRY: id=$($row.id) to=$to (will retry next tick)"
+    }
+}
+
+# Atomically rewrite queue (only if any state changed this tick).
+if ($firedCount -gt 0 -or $routedCount -gt 0) {
+    $tmp = "$Queue.tmp"
+    Set-Content -Path $tmp -Value ($rewritten -join "`r`n") -Encoding UTF8
+    Move-Item -Path $tmp -Destination $Queue -Force
+    Write-Log "TICK_DONE: fired=$firedCount routed=$routedCount"
+}

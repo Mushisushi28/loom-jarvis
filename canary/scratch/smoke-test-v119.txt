@@ -1,0 +1,4 @@
+INSTALL_EXIT: 0
+VERSION: 2.1.119 (Claude Code)
+PROMPT_EXIT: 1
+PROMPT_OUT: Not logged in -À Please run /login

@@ -1,0 +1,5 @@
+﻿Using: C:\Users\LoomCanary\.npm-canary\claude.cmd
+version: 2.1.119 (Claude Code)
+version_exit: 0
+prompt_out: Not logged in ┬À Please run /login
+prompt_exit: 1

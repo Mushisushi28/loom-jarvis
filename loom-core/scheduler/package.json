@@ -1,0 +1,16 @@
+{
+  "name": "loom",
+  "version": "1.0.0",
+  "description": "A disk-backed scheduler that survives Claude Code session restarts. Schedule a prompt to fire days, weeks, or months in the future — a Windows scheduled task polls the queue every minute and drops fired rows into JARVIS''s inbox.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.105.0",
+    "cron-parser": "^5.5.0"
+  }
+}

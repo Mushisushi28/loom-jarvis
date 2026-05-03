@@ -1,0 +1,6 @@
+﻿USERPROFILE=C:\Users\LoomCanary
+APPDATA=C:\Users\LoomCanary\AppData\Roaming
+USERNAME=LoomCanary
+CLAUDE_DIR=C:\Users\LoomCanary\.claude
+CREDS_EXISTS=true
+994 bytes

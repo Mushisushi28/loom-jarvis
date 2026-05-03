@@ -1,0 +1,14 @@
+﻿{
+  "name": "loom-screen",
+  "version": "0.1.0",
+  "description": "Loom OS-level computer use — single ergonomic surface across browser (loom-chrome) and desktop (Windows-MCP / future Cortex OS).",
+  "subsystem": "screen",
+  "status": "scaffold",
+  "spec": "C:/Users/isaac/.claude/projects/C--Users-isaac/memory/spec_loom_screen_2026-04-28.md",
+  "tool_prefix": "loom__screen__",
+  "surfaces": ["browser", "os"],
+  "phase": "1-scaffold-only",
+  "license": "MIT (planned)",
+  "brand": "loom",
+  "created": "2026-04-28"
+}

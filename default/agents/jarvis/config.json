@@ -1,0 +1,22 @@
+{
+  "agent_name": "jarvis",
+  "enabled": false,
+  "startup_delay": 0,
+  "max_session_seconds": 255600,
+  "max_crashes_per_day": 10,
+  "working_directory": "",
+  "timezone": "America/Edmonton",
+  "crons": [
+    {
+      "name": "heartbeat-shadow",
+      "type": "recurring",
+      "interval": "15m",
+      "prompt": "SHADOW heartbeat tick (Phase 2A — observability only). Loom is mirroring what an in-Loom JARVIS heartbeat WOULD trigger; the live in-session CronCreate heartbeat is still authoritative. No action required from JARVIS. This message exists so Phase 3 can validate that Loom-driven heartbeats fire at the expected cadence without divergence."
+    }
+  ],
+  "ecosystem": {
+    "local_version_control": { "enabled": false }
+  },
+  "phase": "phase-2-observability-cron",
+  "notes": "Phase 2A (2026-04-26): added heartbeat-shadow cron. enabled: false at AGENT level is intentional — the cron-scheduler ignores that flag and installs the cron anyway, but downstream tooling that checks enabled treats jarvis as 'not yet a live Loom agent'. This is a pure observation: Loom fires the cron and writes to inbox/jarvis/pending/ but nothing consumes it. Phase 3 will add a real consumer (eventually replacing the in-session CronCreate heartbeat). The live JARVIS in-Claude-session heartbeat continues to run via Windows scheduled task, unchanged."
+}

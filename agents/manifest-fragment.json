@@ -1,0 +1,21 @@
+{
+  "_comment": "Merge this fragment into C:/Users/isaac/.loom/loom-core/manifest.json under 'subsystems'.",
+  "name": "loom-agents",
+  "layer": "loom-exec",
+  "mode": "managed",
+  "entry": {
+    "kind": "node",
+    "command": "C:/Users/isaac/.loom/agents/mcp-server/index.mjs",
+    "args": []
+  },
+  "healthcheck": {
+    "kind": "file",
+    "path": "C:/Users/isaac/.loom/agents/state/registry.json",
+    "tolerance_ms": 0
+  },
+  "depends_on": [],
+  "log": "C:/Users/isaac/.loom/loom-core/logs/loom-agents.log",
+  "always_on": false,
+  "status": "scaffold",
+  "notes": "Scaffold only — Phase 1. agent-host, registry, MCP tools are stubs. Phase 1 target: working agent-host POC with node-pty + registry read/write. Phase 2: spawn/list/kill MCP tools live. Phase 3: multiplexer TUI. Phase 4: personas + standby-queue. Phase 5: web UI."
+}

@@ -1,0 +1,74 @@
+/*
+ * loom-theme.css
+ * Loom Chrome branding overlay.
+ * Adds a top branding bar to the sidepanel and options page.
+ * Colors: warm off-white #FAFAF7, violet thread #7C3AED.
+ * Does not override existing component styles — only adds the bar.
+ */
+
+:root {
+  --loom-bg: #FAFAF7;
+  --loom-accent: #7C3AED;
+  --loom-accent-light: #EDE9FE;
+  --loom-accent-dim: rgba(124, 58, 237, 0.12);
+}
+
+/* Top branding bar — injected by loom-theme-bar.js into sidepanel + options */
+#loom-brand-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--loom-accent);
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  position: sticky;
+  top: 0;
+  z-index: 9999;
+  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.25);
+  user-select: none;
+}
+
+#loom-brand-bar .loom-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+#loom-brand-bar .loom-label {
+  flex: 1;
+  opacity: 0.92;
+}
+
+#loom-brand-bar .loom-profile-pill {
+  font-size: 10px;
+  font-weight: 500;
+  background: rgba(255,255,255,0.18);
+  border-radius: 10px;
+  padding: 2px 8px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+#loom-brand-bar .loom-providers-link {
+  font-size: 11px;
+  color: rgba(255,255,255,0.80);
+  text-decoration: none;
+  border: 1px solid rgba(255,255,255,0.35);
+  border-radius: 4px;
+  padding: 2px 7px;
+  transition: background 0.15s;
+  cursor: pointer;
+  background: transparent;
+}
+
+#loom-brand-bar .loom-providers-link:hover {
+  background: rgba(255,255,255,0.15);
+  color: #fff;
+}

@@ -1,0 +1,896 @@
+/**
+ * loom-computer-use/index.mjs
+ *
+ * Loom MCP server: wraps all 18 Windows-MCP tools with per-agent Win32 desktop routing.
+ *
+ * Architecture (Proxy / Architecture A):
+ *   - Each agent_id gets its own `uvx windows-mcp` child process.
+ *   - The child process is spawned pinned to the agent's Win32 CreateDesktopW desktop
+ *     via the `Start-OnLoomDesktop` helper (from loom-canvas desktop-manager.ps1).
+ *   - Incoming MCP tools/call → strip agent_id → forward to child stdin → relay response.
+ *   - Keyboard/mouse/clipboard are scoped to the desktop, so agents never interfere.
+ *
+ * JSON-RPC 2.0 over stdio — no @modelcontextprotocol/sdk dependency.
+ * Matches the hand-rolled pattern used in loom-canvas/mcp-server/index.mjs.
+ *
+ * Desktop resolution order:
+ *   1. Agent context in agentDesktops map (set via loom__computer_use__set_agent_desktop)
+ *   2. Fallback: default Windows desktop (WinSta0\Default) — no isolation
+ *
+ * Child process lifecycle:
+ *   - Spawned on first tool call for a given agent_id.
+ *   - Kept alive as long as the MCP server runs.
+ *   - Killed on process exit.
+ *
+ * uvx path resolution:
+ *   - Tries: uvx.exe on PATH, then explicit uv cache path.
+ */
+
+import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// ---------- logging (stderr only — stdout is MCP wire) ----------
+function log(...args) {
+  process.stderr.write('[loom-computer-use] ' + args.join(' ') + '\n');
+}
+
+// ---------- env-var agent_id fallback ----------
+// Subagents can set LOOM_AGENT_ID in their process env to automatically
+// get desktop isolation without passing agent_id on every tool call.
+// Resolution order:
+//   1. agent_id passed explicitly in tool arguments
+//   2. LOOM_AGENT_ID environment variable
+//   3. "default-agent" (no isolation, with a warning logged once)
+const ENV_AGENT_ID = process.env.LOOM_AGENT_ID || null;
+if (ENV_AGENT_ID) {
+  log(`LOOM_AGENT_ID env detected: agent_id will default to "${ENV_AGENT_ID}" when not explicitly passed`);
+} else {
+  log('No LOOM_AGENT_ID env set — untagged calls will use "default-agent" (no desktop isolation)');
+}
+let _defaultAgentWarned = false;
+
+// ---------- Desktop Keeper (singleton) ----------
+// Holds Win32 desktop handles alive via desktop-keeper.ps1 JSON-RPC protocol.
+
+const KEEPER_SCRIPT = 'C:\\Users\\isaac\\.loom\\canvas\\input\\desktop-keeper.ps1';
+const SPAWN_SCRIPT  = join(__dirname, 'spawn-on-desktop.ps1');
+
+let keeper = null;          // { child, buffer, pending: Map<id, {resolve,reject}> }
+let keeperReady = false;
+let keeperReadyResolve = null;
+const keeperReadyPromise = new Promise(r => { keeperReadyResolve = r; });
+let keeperIdCounter = 1;
+
+function startKeeper() {
+  if (keeper) return;
+  log('Starting desktop-keeper.ps1...');
+  const child = spawn('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', KEEPER_SCRIPT
+  ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+
+  keeper = { child, buffer: '', pending: new Map() };
+
+  child.stdout.on('data', (data) => {
+    keeper.buffer += data.toString();
+    let nl;
+    while ((nl = keeper.buffer.indexOf('\n')) !== -1) {
+      const line = keeper.buffer.slice(0, nl).trim();
+      keeper.buffer = keeper.buffer.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      // Ready signal
+      if (msg.ready && !keeperReady) {
+        keeperReady = true;
+        log(`desktop-keeper ready pid=${msg.pid}`);
+        keeperReadyResolve();
+        return;
+      }
+      // Response to a pending call
+      if (msg.id !== undefined && keeper.pending.has(msg.id)) {
+        const { resolve, reject } = keeper.pending.get(msg.id);
+        keeper.pending.delete(msg.id);
+        if (msg.ok) resolve(msg.result);
+        else reject(new Error(msg.error || 'keeper error'));
+      }
+    }
+  });
+
+  child.stderr.on('data', d => log(`[keeper:stderr] ${d.toString().trim()}`));
+
+  child.on('error', err => {
+    log(`Keeper error: ${err.message}`);
+    if (!keeperReady) keeperReadyResolve(); // unblock, will fail on use
+  });
+
+  child.on('exit', code => {
+    log(`Keeper exited code=${code}`);
+    keeper = null;
+    keeperReady = false;
+  });
+}
+
+async function keeperCall(cmd, params = {}) {
+  if (!keeper) startKeeper();
+  await keeperReadyPromise;
+  return new Promise((resolve, reject) => {
+    const id = keeperIdCounter++;
+    keeper.pending.set(id, { resolve, reject });
+    const msg = JSON.stringify({ id, cmd, ...params }) + '\n';
+    keeper.child.stdin.write(msg);
+    setTimeout(() => {
+      if (keeper && keeper.pending.has(id)) {
+        keeper.pending.delete(id);
+        reject(new Error(`Keeper timeout cmd=${cmd}`));
+      }
+    }, 10000);
+  });
+}
+
+async function ensureDesktop(desktopName) {
+  // Returns { created|already-open, name, handle_ptr }
+  return keeperCall('create', { name: desktopName });
+}
+
+// Start keeper eagerly
+startKeeper();
+
+// ---------- Agent desktop registry ----------
+// agent_id -> { desktopName, child, pendingCalls }
+const agents = new Map();
+
+// Set by loom__computer_use__set_agent_desktop tool
+// agent_id -> desktopName (e.g. "loom-agent-abc123")
+const agentDesktops = new Map();
+
+// ---------- Win32 desktop spawning via PowerShell ----------
+
+const CANVAS_MCP_DIR = 'C:\\Users\\isaac\\.loom\\canvas\\mcp-server';
+
+/**
+ * Get or create the uvx windows-mcp child process for an agent.
+ * Spawns on the agent's Win32 desktop if one is registered.
+ */
+async function getAgentChild(agent_id) {
+  if (agents.has(agent_id)) {
+    const entry = agents.get(agent_id);
+    if (entry.child && entry.child.exitCode === null) {
+      return entry;
+    }
+    // Child died — remove and respawn
+    agents.delete(agent_id);
+  }
+
+  const desktopName = agentDesktops.get(agent_id) || null;
+  log(`Spawning windows-mcp child for agent=${agent_id} desktop=${desktopName || 'Default'}`);
+
+  let child;
+  if (desktopName) {
+    // Ensure the Win32 desktop exists in the keeper (creates if missing)
+    try {
+      const deskResult = await ensureDesktop(desktopName);
+      log(`Desktop ready: name=${desktopName} status=${deskResult.status || 'ok'} handle=${deskResult.handle_ptr || 'n/a'}`);
+    } catch (err) {
+      log(`WARN: ensureDesktop failed for ${desktopName}: ${err.message}. Falling back to Default.`);
+    }
+    // Spawn uvx windows-mcp pinned to agent's desktop via CreateProcessW + PS shim
+    child = spawnOnDesktop(desktopName, 'uvx', ['windows-mcp']);
+  } else {
+    // Default desktop — no isolation, works on WinSta0\Default
+    child = spawnChild('uvx', ['windows-mcp']);
+  }
+
+  const entry = {
+    agent_id,
+    desktopName,
+    child,
+    pendingCalls: new Map(), // id -> { resolve, reject }
+    buffer: '',
+    initialized: false,
+    initResolve: null,
+    initReject: null,
+  };
+
+  // MCP initialize handshake
+  const initPromise = new Promise((resolve, reject) => {
+    entry.initResolve = resolve;
+    entry.initReject = reject;
+  });
+
+  child.stderr.on('data', (d) => {
+    log(`[${agent_id}:stderr] ${d.toString().trim()}`);
+  });
+
+  child.stdout.on('data', (data) => {
+    entry.buffer += data.toString();
+    // Split on newlines — MCP is newline-delimited JSON
+    let nl;
+    while ((nl = entry.buffer.indexOf('\n')) !== -1) {
+      const line = entry.buffer.slice(0, nl).trim();
+      entry.buffer = entry.buffer.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      handleChildMessage(entry, msg);
+    }
+  });
+
+  child.on('error', (err) => {
+    log(`Child error agent=${agent_id}: ${err.message}`);
+    if (entry.initReject) entry.initReject(err);
+    // Reject all pending calls
+    for (const [, { reject }] of entry.pendingCalls) reject(err);
+    entry.pendingCalls.clear();
+    agents.delete(agent_id);
+  });
+
+  child.on('exit', (code) => {
+    log(`Child exit agent=${agent_id} code=${code}`);
+    if (entry.initReject) entry.initReject(new Error(`Child exited early code=${code}`));
+    for (const [, { reject }] of entry.pendingCalls) reject(new Error(`Child exited code=${code}`));
+    entry.pendingCalls.clear();
+    agents.delete(agent_id);
+  });
+
+  agents.set(agent_id, entry);
+
+  // Send initialize request
+  sendToChild(entry, {
+    jsonrpc: '2.0',
+    id: '__init__',
+    method: 'initialize',
+    params: {
+      protocolVersion: '2024-11-05',
+      clientInfo: { name: 'loom-computer-use', version: '1.0.0' },
+      capabilities: {}
+    }
+  });
+
+  // Wait for initialize response (timeout 15s)
+  await Promise.race([
+    initPromise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('initialize timeout')), 15000))
+  ]);
+
+  // Send initialized notification
+  sendToChild(entry, { jsonrpc: '2.0', method: 'notifications/initialized', params: {} });
+
+  entry.initialized = true;
+  entry.initResolve = null;
+  entry.initReject = null;
+
+  log(`Child initialized for agent=${agent_id}`);
+  return entry;
+}
+
+function handleChildMessage(entry, msg) {
+  // Initialize response
+  if (msg.id === '__init__' && msg.result) {
+    if (entry.initResolve) entry.initResolve(msg.result);
+    return;
+  }
+  if (msg.id === '__init__' && msg.error) {
+    if (entry.initReject) entry.initReject(new Error(msg.error.message || 'init error'));
+    return;
+  }
+  // Tool call response
+  if (msg.id !== undefined && entry.pendingCalls.has(msg.id)) {
+    const { resolve, reject } = entry.pendingCalls.get(msg.id);
+    entry.pendingCalls.delete(msg.id);
+    if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+    else resolve(msg.result);
+    return;
+  }
+  // Notifications — ignore
+}
+
+function sendToChild(entry, msg) {
+  const line = JSON.stringify(msg) + '\n';
+  entry.child.stdin.write(line);
+}
+
+let callIdCounter = 1;
+
+async function callChildTool(agent_id, toolName, toolArgs) {
+  const entry = await getAgentChild(agent_id);
+  const id = `cu-${callIdCounter++}`;
+  return new Promise((resolve, reject) => {
+    entry.pendingCalls.set(id, { resolve, reject });
+    sendToChild(entry, {
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: toolName, arguments: toolArgs }
+    });
+    // 60s timeout per tool call
+    setTimeout(() => {
+      if (entry.pendingCalls.has(id)) {
+        entry.pendingCalls.delete(id);
+        reject(new Error(`Tool call timeout: ${toolName} agent=${agent_id}`));
+      }
+    }, 60000);
+  });
+}
+
+// ---------- Child process spawning ----------
+
+function spawnChild(cmd, args) {
+  // Try uvx on PATH first, fallback to full path
+  const uvxCandidates = ['uvx', 'uvx.exe'];
+  for (const uvx of uvxCandidates) {
+    try {
+      return spawn(uvx, args, {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        shell: false,
+      });
+    } catch { /* try next */ }
+  }
+  throw new Error('uvx not found on PATH');
+}
+
+/**
+ * Spawn a process on a named Win32 desktop using spawn-on-desktop.ps1.
+ *
+ * Phase 2 implementation:
+ *   1. desktop-keeper.ps1 must already hold the desktop handle (ensureDesktop).
+ *   2. spawn-on-desktop.ps1 calls CreateProcessW with lpDesktop="WinSta0\<name>".
+ *   3. The PS script inherits our stdio handles and passes them to the child
+ *      via STARTF_USESTDHANDLES + bInheritHandles=TRUE.
+ *   4. PS then calls WaitForSingleObject(INFINITE) — it blocks until child exits.
+ *      Node's pipe stays alive through PS → child stdio inheritance.
+ *   5. PS writes {"spawned":true,"pid":<n>} to stderr when child starts.
+ *
+ * Returns a standard Node.js ChildProcess whose stdin/stdout/stderr are connected
+ * to the windows-mcp child (via the transparent PS relay).
+ *
+ * Fallback: if spawn-on-desktop.ps1 is missing or CreateProcessW fails,
+ * logs a warning and falls back to default desktop.
+ */
+function spawnOnDesktop(desktopName, cmd, args) {
+  if (!existsSync(SPAWN_SCRIPT)) {
+    log(`WARN: spawn-on-desktop.ps1 not found at ${SPAWN_SCRIPT}. Falling back to default desktop.`);
+    return spawnChild(cmd, args);
+  }
+
+  // Build full command line string for CreateProcessW
+  // uvx windows-mcp (no complex quoting needed for this case)
+  const cmdLine = [cmd, ...args].map(a => a.includes(' ') ? `"${a}"` : a).join(' ');
+
+  log(`Spawning on desktop=${desktopName} cmdline=${cmdLine}`);
+
+  const child = spawn('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', SPAWN_SCRIPT,
+    '-DesktopName', desktopName,
+    '-CommandLine', cmdLine
+  ], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+
+  // Parse the PID report from PS stderr for tracking.
+  // Use buffered parsing to handle CRLF line endings and data fragmentation.
+  // Use 'close' to catch any final data after the last 'data' event.
+  let _psStderrBuf = '';
+  function _parsePsStderr() {
+    for (const line of _psStderrBuf.split('\n')) {
+      const t = line.trim();
+      if (!t) continue;
+      try {
+        const msg = JSON.parse(t);
+        if (msg.spawned && msg.pid && !child._desktopPid) {
+          log(`Desktop-pinned child spawned pid=${msg.pid} desktop=WinSta0\\${desktopName}`);
+          child._desktopPid = msg.pid;
+        } else if (msg.spawn_error) {
+          log(`WARN: CreateProcessW failed win32_error=${msg.win32_error} desktop=${msg.desktop}. Falling back.`);
+        }
+      } catch {
+        // Non-JSON stderr from PS — forward to log
+        log(`[spawn-ps:stderr] ${t}`);
+      }
+    }
+  }
+  child.stderr.on('data', (data) => { _psStderrBuf += data.toString(); _parsePsStderr(); });
+  child.on('close', () => { _parsePsStderr(); }); // catch any buffered data after exit
+
+  return child;
+}
+
+// ---------- MCP server (hand-rolled JSON-RPC 2.0 stdio) ----------
+
+const TOOL_DEFS = [
+  {
+    name: 'Click',
+    description: 'Click on a UI element or screen coordinate. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        loc: { type: 'array', items: { type: 'number' }, description: '[x, y] screen coordinates' },
+        label: { type: 'string', description: 'UI element label to click' },
+        button: { type: 'string', enum: ['left', 'right', 'middle'], default: 'left' },
+        clicks: { type: 'integer', default: 1, description: 'Number of clicks' },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Type',
+    description: 'Type text into a UI element. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        text: { type: 'string', description: 'Text to type' },
+        loc: { type: 'array', items: { type: 'number' }, description: '[x, y] to click before typing' },
+        label: { type: 'string', description: 'UI element label to type into' },
+        clear: { type: 'boolean', default: false, description: 'Clear field before typing' },
+        caret_position: { type: 'string', enum: ['start', 'end', 'select_all'] },
+        press_enter: { type: 'boolean', default: false },
+      },
+      required: ['agent_id', 'text'],
+    }
+  },
+  {
+    name: 'Scroll',
+    description: 'Scroll a UI element or screen area. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        loc: { type: 'array', items: { type: 'number' } },
+        label: { type: 'string' },
+        type: { type: 'string', enum: ['wheel', 'page', 'drag'] },
+        direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] },
+        wheel_times: { type: 'integer', default: 3 },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Move',
+    description: 'Move mouse or drag to a location. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        loc: { type: 'array', items: { type: 'number' } },
+        label: { type: 'string' },
+        drag: { type: 'array', items: { type: 'number' }, description: '[x, y] drag destination' },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Shortcut',
+    description: 'Execute a keyboard shortcut. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        shortcut: { type: 'string', description: 'Shortcut string e.g. "ctrl+c", "alt+f4"' },
+      },
+      required: ['agent_id', 'shortcut'],
+    }
+  },
+  {
+    name: 'Wait',
+    description: 'Wait for a duration or UI condition. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        duration: { type: 'number', description: 'Seconds to wait' },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Snapshot',
+    description: 'Take a screenshot and inspect UI elements. Routes to agent\'s desktop. Set use_vision=true for screenshot with cursor. Set use_ui_tree=false for fast screenshot-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        use_vision: { type: 'boolean', default: false },
+        use_dom: { type: 'boolean', default: false },
+        use_annotation: { type: 'boolean', default: true },
+        use_ui_tree: { type: 'boolean', default: true },
+        width_reference_line: { type: 'integer' },
+        height_reference_line: { type: 'integer' },
+        display: { type: 'array', items: { type: 'integer' } },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Screenshot',
+    description: 'Fast screenshot-first snapshot, skips UI tree extraction. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        use_annotation: { type: 'boolean', default: false },
+        width_reference_line: { type: 'integer' },
+        height_reference_line: { type: 'integer' },
+        display: { type: 'array', items: { type: 'integer' } },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'App',
+    description: 'Launch, resize, or switch to an application. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        mode: { type: 'string', enum: ['launch', 'resize', 'switch'], default: 'launch' },
+        name: { type: 'string', description: 'App name or exe path' },
+        window_loc: { type: 'array', items: { type: 'number' }, description: '[x, y] window position' },
+        window_size: { type: 'array', items: { type: 'number' }, description: '[w, h] window size' },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'PowerShell',
+    description: 'Execute a PowerShell command. Routes to agent\'s desktop process context.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        command: { type: 'string', description: 'PowerShell command to execute' },
+        timeout: { type: 'integer', default: 30, description: 'Timeout in seconds' },
+      },
+      required: ['agent_id', 'command'],
+    }
+  },
+  {
+    name: 'MultiSelect',
+    description: 'Select multiple UI elements. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        locs: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+        labels: { type: 'array', items: { type: 'string' } },
+        press_ctrl: { type: 'boolean', default: true },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'MultiEdit',
+    description: 'Edit multiple UI elements. Routes to agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        locs: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+        labels: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Process',
+    description: 'List or kill processes. Routes to agent\'s desktop process context.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        mode: { type: 'string', enum: ['list', 'kill'], default: 'list' },
+        name: { type: 'string' },
+        pid: { type: 'integer' },
+        sort_by: { type: 'string' },
+        limit: { type: 'integer' },
+        force: { type: 'boolean', default: false },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Clipboard',
+    description: 'Get or set clipboard content. Routes to agent\'s desktop clipboard.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        mode: { type: 'string', enum: ['get', 'set'], default: 'get' },
+        text: { type: 'string', description: 'Text to set (mode=set)' },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'Scrape',
+    description: 'Fetch and scrape web page content from a URL.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        url: { type: 'string', description: 'URL to scrape' },
+        query: { type: 'string', description: 'Focus query for extraction' },
+        use_dom: { type: 'boolean', default: false },
+        use_sampling: { type: 'boolean', default: true },
+      },
+      required: ['agent_id', 'url'],
+    }
+  },
+  {
+    name: 'Notification',
+    description: 'Show a Windows toast notification on agent\'s desktop.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        title: { type: 'string', description: 'Notification title' },
+        message: { type: 'string', description: 'Notification body' },
+        app_id: { type: 'string', description: 'App ID for notification source' },
+      },
+      required: ['agent_id', 'title', 'message'],
+    }
+  },
+  {
+    name: 'Registry',
+    description: 'Read or write Windows registry values.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        mode: { type: 'string', enum: ['get', 'set', 'delete', 'list'] },
+        path: { type: 'string', description: 'Registry key path' },
+        name: { type: 'string', description: 'Value name' },
+        value: { description: 'Value to set' },
+        type: { type: 'string', description: 'Registry value type (REG_SZ, REG_DWORD, etc.)' },
+      },
+      required: ['agent_id', 'mode', 'path'],
+    }
+  },
+  {
+    name: 'FileSystem',
+    description: 'File system operations: read, write, copy, move, delete, list, search, info.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for desktop routing' },
+        mode: { type: 'string', enum: ['read', 'write', 'copy', 'move', 'delete', 'list', 'search', 'info'] },
+        path: { type: 'string', description: 'File or directory path' },
+        destination: { type: 'string' },
+        content: { type: 'string' },
+        pattern: { type: 'string' },
+        recursive: { type: 'boolean', default: false },
+        append: { type: 'boolean', default: false },
+        overwrite: { type: 'boolean', default: false },
+        offset: { type: 'integer' },
+        limit: { type: 'integer' },
+        encoding: { type: 'string', default: 'utf-8' },
+        show_hidden: { type: 'boolean', default: false },
+      },
+      required: ['agent_id', 'mode', 'path'],
+    }
+  },
+  // --- Loom-native management tools ---
+  {
+    name: 'loom__computer_use__set_agent_desktop',
+    description: 'Register an agent_id with a specific Win32 desktop name. Call this before using any computer-use tools for that agent to enable desktop isolation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier' },
+        desktop_name: { type: 'string', description: 'Win32 desktop name (e.g. loom-agent-abc123)' },
+      },
+      required: ['agent_id', 'desktop_name'],
+    }
+  },
+  {
+    name: 'loom__computer_use__list_agents',
+    description: 'List all active agent computer-use sessions with their desktop assignments.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    }
+  },
+  {
+    name: 'loom__computer_use__kill_agent',
+    description: 'Kill the windows-mcp child process for a specific agent_id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier to kill' },
+      },
+      required: ['agent_id'],
+    }
+  },
+  {
+    name: 'loom__computer_use__list_desktops',
+    description: 'List all Win32 desktops known to the desktop-keeper, including their handle status.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    }
+  },
+];
+
+// ---------- Incoming MCP message handler ----------
+
+async function handleMessage(msg) {
+  if (msg.method === 'initialize') {
+    return {
+      protocolVersion: '2024-11-05',
+      serverInfo: { name: 'loom-computer-use', version: '1.0.0' },
+      capabilities: { tools: {} }
+    };
+  }
+
+  if (msg.method === 'notifications/initialized') {
+    return null; // no response for notifications
+  }
+
+  if (msg.method === 'tools/list') {
+    return { tools: TOOL_DEFS };
+  }
+
+  if (msg.method === 'tools/call') {
+    const { name, arguments: args } = msg.params;
+    return await dispatchTool(name, args || {});
+  }
+
+  // ping/health
+  if (msg.method === 'ping') {
+    return {};
+  }
+
+  throw { code: -32601, message: `Method not found: ${msg.method}` };
+}
+
+async function dispatchTool(name, args) {
+  // Loom-native management tools (no child process needed)
+  if (name === 'loom__computer_use__set_agent_desktop') {
+    const { agent_id, desktop_name } = args;
+    agentDesktops.set(agent_id, desktop_name);
+    return { content: [{ type: 'text', text: JSON.stringify({ status: 'ok', agent_id, desktop_name }) }] };
+  }
+
+  if (name === 'loom__computer_use__list_agents') {
+    const list = [];
+    for (const [aid, entry] of agents) {
+      list.push({
+        agent_id: aid,
+        desktop: entry.desktopName ? `WinSta0\\${entry.desktopName}` : 'WinSta0\\Default',
+        desktop_isolated: !!entry.desktopName,
+        initialized: entry.initialized,
+        pending_calls: entry.pendingCalls.size,
+        ps_wrapper_pid: entry.child?.pid || null,   // powershell.exe PID (the relay)
+        desktop_child_pid: entry.child?._desktopPid || null, // actual uvx child PID on desktop
+        child_alive: entry.child?.exitCode === null,
+      });
+    }
+    return { content: [{ type: 'text', text: JSON.stringify({ agents: list }) }] };
+  }
+
+  if (name === 'loom__computer_use__list_desktops') {
+    try {
+      const result = await keeperCall('list');
+      return { content: [{ type: 'text', text: JSON.stringify({ desktops: result, keeper_ready: keeperReady }) }] };
+    } catch (err) {
+      return { content: [{ type: 'text', text: JSON.stringify({ error: err.message, keeper_ready: keeperReady }) }] };
+    }
+  }
+
+  if (name === 'loom__computer_use__kill_agent') {
+    const { agent_id } = args;
+    if (agents.has(agent_id)) {
+      const entry = agents.get(agent_id);
+      try { entry.child.kill('SIGTERM'); } catch { /* ignore */ }
+      agents.delete(agent_id);
+      return { content: [{ type: 'text', text: JSON.stringify({ status: 'killed', agent_id }) }] };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify({ status: 'not_found', agent_id }) }] };
+  }
+
+  // Windows-MCP proxy tools — agent_id resolution order:
+  //   1. explicit arg   2. LOOM_AGENT_ID env   3. "default-agent" (logged once)
+  let { agent_id, ...toolArgs } = args;
+  if (!agent_id) {
+    if (ENV_AGENT_ID) {
+      agent_id = ENV_AGENT_ID;
+    } else {
+      if (!_defaultAgentWarned) {
+        _defaultAgentWarned = true;
+        log('WARN: tool called without agent_id and LOOM_AGENT_ID is not set — using "default-agent" (no desktop isolation). Set LOOM_AGENT_ID env or pass agent_id explicitly.');
+      }
+      agent_id = 'default-agent';
+    }
+  }
+
+  // Verify this is a known Windows-MCP tool name
+  const knownTools = TOOL_DEFS.filter(t => !t.name.startsWith('loom__')).map(t => t.name);
+  if (!knownTools.includes(name)) {
+    return {
+      content: [{ type: 'text', text: `Error: Unknown tool: ${name}` }],
+      isError: true
+    };
+  }
+
+  try {
+    const result = await callChildTool(agent_id, name, toolArgs);
+    return result;
+  } catch (err) {
+    log(`Tool error ${name} agent=${agent_id}: ${err.message}`);
+    return {
+      content: [{ type: 'text', text: `Error calling ${name} for agent ${agent_id}: ${err.message}` }],
+      isError: true
+    };
+  }
+}
+
+// ---------- stdio JSON-RPC 2.0 loop ----------
+
+let inputBuffer = '';
+
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  inputBuffer += chunk;
+  let nl;
+  while ((nl = inputBuffer.indexOf('\n')) !== -1) {
+    const line = inputBuffer.slice(0, nl).trim();
+    inputBuffer = inputBuffer.slice(nl + 1);
+    if (!line) continue;
+    let msg;
+    try { msg = JSON.parse(line); } catch (e) {
+      send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      continue;
+    }
+    handleMessage(msg).then(result => {
+      if (result === null) return; // notification, no response
+      send({ jsonrpc: '2.0', id: msg.id, result });
+    }).catch(err => {
+      const error = typeof err === 'object' && err.code
+        ? err
+        : { code: -32603, message: err.message || String(err) };
+      send({ jsonrpc: '2.0', id: msg.id, error });
+    });
+  }
+});
+
+process.stdin.on('end', () => {
+  log('stdin closed, shutting down');
+  for (const [, entry] of agents) {
+    try { entry.child.kill('SIGTERM'); } catch { /* ignore */ }
+  }
+  if (keeper) {
+    try { keeper.child.stdin.write(JSON.stringify({ id: 0, cmd: 'shutdown' }) + '\n'); } catch { /* ignore */ }
+    try { keeper.child.kill('SIGTERM'); } catch { /* ignore */ }
+  }
+  process.exit(0);
+});
+
+function send(msg) {
+  process.stdout.write(JSON.stringify(msg) + '\n');
+}
+
+// ---------- Cleanup on exit ----------
+process.on('exit', () => {
+  for (const [, entry] of agents) {
+    try { entry.child.kill('SIGTERM'); } catch { /* ignore */ }
+  }
+  if (keeper) {
+    try { keeper.child.kill('SIGTERM'); } catch { /* ignore */ }
+  }
+});
+
+process.on('SIGTERM', () => process.exit(0));
+process.on('SIGINT', () => process.exit(0));
+
+log('loom-computer-use MCP server started (18 Windows-MCP tools + 4 loom management tools = 22 total) [Phase 2: CreateProcessW+lpDesktop isolation]');

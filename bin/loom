@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec node C:/Users/isaac/.loom/loom-core/runtime.mjs "$@"

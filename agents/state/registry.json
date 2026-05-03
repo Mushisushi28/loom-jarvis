@@ -1,0 +1,13 @@
+{
+  "c9040cb1-72f8-4809-85d1-ae807ef06752": {
+    "jobId": null,
+    "agentId": "c9040cb1-72f8-4809-85d1-ae807ef06752",
+    "persona": "demo-builder",
+    "cwd": "C:\\Users\\isaac\\AppData\\Local\\Temp\\loom-agents-poc-1777518625352",
+    "ptyPid": 34348,
+    "controlPort": 19000,
+    "status": "working",
+    "spawnedAt": "2026-04-30T03:10:25.558Z",
+    "lastActiveAt": "2026-04-30T03:10:29.695Z"
+  }
+}

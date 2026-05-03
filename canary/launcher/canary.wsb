@@ -1,0 +1,42 @@
+<Configuration>
+  <!--
+    TODO: Windows Sandbox (.wsb) config — NOT USABLE on Windows 11 Home (Containers-DisposableClientVM feature absent).
+    This file is a placeholder for future use if Isaac upgrades to Windows 11 Pro/Education.
+
+    Feature detection on this machine (2026-04-29):
+      - EditionID: Core (Home)
+      - WindowsSandbox.exe: NOT present
+      - virtmgmt.msc: NOT present
+
+    When upgrading to Pro, enable via:
+      Enable-WindowsOptionalFeature -FeatureName "Containers-DisposableClientVM" -Online -NoRestart
+
+    Then replace this TODO comment with the real config below.
+  -->
+
+  <!--
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\Users\isaac\.loom\canary\vault-subset</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\vault-subset</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\Users\isaac\.loom\canary\scratch</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\scratch</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\Users\isaac\.loom\canary\bootstrap</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\bootstrap</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -ExecutionPolicy Bypass -File C:\Users\WDAGUtilityAccount\Desktop\bootstrap\install-canary.ps1</Command>
+  </LogonCommand>
+  <Networking>default</Networking>
+  <vGPU>disable</vGPU>
+  <MemoryInMB>4096</MemoryInMB>
+  -->
+</Configuration>

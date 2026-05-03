@@ -1,0 +1,4 @@
+C:\Users\LoomCanary\.npm-canary\bin\claude.cmd: False
+C:\Users\LoomCanary\.npm-canary\claude.cmd: True
+C:\Users\LoomCanary\.npm-canary\node_modules\.bin\claude.cmd: False
+C:\Users\LoomCanary\.npm-canary\claude.cmd

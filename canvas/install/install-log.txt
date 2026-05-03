@@ -1,0 +1,27 @@
+﻿[15:15:18] [loom-canvas] VDD INF Install started
+[15:15:23] [loom-canvas] VDD already installed: Parsec Virtual Display Adapter
+[15:22:11] [loom-canvas] VDD INF Install v3 started
+[15:22:15] No existing VDD (non-Parsec) found. Parsec present but distinct. Proceeding.
+[15:22:15] Running as admin: True
+[15:22:16] INF found: C:\Users\isaac\AppData\Local\Temp\VirtualDisplayDriver-x86\VirtualDisplayDriver\MttVDD.inf
+[15:22:16] Running pnputil /add-driver /install ...
+[15:34:08]   pnputil: Microsoft PnP Utility
+[15:34:08]   pnputil: 
+[15:34:08]   pnputil: Adding driver package:  MttVDD.inf
+[15:34:08]   pnputil: Driver package added successfully.
+[15:34:08]   pnputil: Published Name:         oem347.inf
+[15:34:08]   pnputil: 
+[15:34:08]   pnputil: Total driver packages:  1
+[15:34:08]   pnputil: Added driver packages:  1
+[15:34:08] Sleeping 5s for PnP registration...
+[15:34:16] VDD device not visible yet - reboot likely required
+[15:34:16] All display devices:
+[15:34:18]   Parsec Virtual Display Adapter [OK]
+[15:34:18]   Intel(R) Iris(R) Xe Graphics [OK]
+[15:34:18]   NVIDIA GeForce RTX 3060 Laptop GPU [OK]
+[15:34:18] vdd_settings.xml written at C:\VirtualDisplayDriver
+[15:34:18] option.txt written at C:\IddSampleDriver
+[15:34:18] state.json updated: driver_installed=true, virtual_canvases added
+[15:34:18] manifest.json updated: status=phase1
+[15:34:18] === INSTALL COMPLETE ===
+[15:34:18] REBOOT REQUIRED for virtual monitor to appear in Display Settings.

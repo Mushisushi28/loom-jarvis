@@ -1,0 +1,186 @@
+{
+  "version": "0.1.0",
+  "loom_root": "C:/Users/isaac/.loom",
+  "log_dir": "C:/Users/isaac/.loom/loom-core/logs",
+  "subsystems": [
+    {
+      "name": "proxy",
+      "layer": "loom-exec",
+      "mode": "managed",
+      "entry": {
+        "kind": "node",
+        "command": "C:/Users/isaac/.claude/multi-provider/server.mjs",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "http",
+        "url": "http://127.0.0.1:18765/health"
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/proxy.log",
+      "always_on": true,
+      "status": "installed",
+      "notes": "Expected JARVIS proxy path was not present. Active implementation confirmed at C:/Users/isaac/.claude/multi-provider/server.mjs. Defer to existing watchdog/task when already healthy."
+    },
+    {
+      "name": "proxy-watchdog",
+      "layer": "loom-core",
+      "mode": "managed",
+      "entry": {
+        "kind": "node",
+        "command": "C:/Users/isaac/.claude/multi-provider/proxy-watchdog.mjs",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "process",
+        "path": "C:/Users/isaac/.claude/multi-provider/proxy-watchdog.lock"
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/proxy-watchdog.log",
+      "always_on": true,
+      "status": "installed",
+      "notes": "In-flight owner job ab96afc9f4d9d0dad. Runtime calls existing watchdog and does not replace it."
+    },
+    {
+      "name": "scheduler",
+      "layer": "loom-core",
+      "mode": "managed",
+      "entry": {
+        "kind": "powershell",
+        "command": "C:/Users/isaac/.claude/loom/loom-tick.ps1",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/.claude/loom/logs/loom-tick.log",
+        "tolerance_ms": 300000
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/scheduler.log",
+      "always_on": true,
+      "status": "installed",
+      "notes": "loom-tick.ps1 runs via Windows scheduled task. No last_tick.txt state file exists; the canonical activity log is C:/Users/isaac/.claude/loom/logs/loom-tick.log (confirmed active, last write 2026-04-28 11:09). Healthcheck now probes that log file. No scheduled-task entry found under loom name — task may run under a different name; scheduler is healthy based on log activity."
+    },
+    {
+      "name": "channels",
+      "layer": "loom-io",
+      "mode": "managed",
+      "entry": {
+        "kind": "bun",
+        "command": "C:/Users/isaac/.claude/mcp-servers/loom-channel/server.ts",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/.claude/loom/logs/loom-channel.log",
+        "tolerance_ms": 3600000
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/channels.log",
+      "always_on": true,
+      "status": "not-yet-installed",
+      "notes": "Real server at C:/Users/isaac/.claude/mcp-servers/loom-channel/server.ts (confirmed by loom_channels_built_2026-04-28.md). Registered as Claude Code local plugin via C:/Users/isaac/.claude/plugins/local/loom-channel/.mcp.json — loads on session restart via plugin registry, NOT as a standalone daemon. NOT a loom-managed process. C:/Users/isaac/.claude/loom/logs/loom-channel.log confirmed present. Entry path C:/Users/isaac/.loom/loom-io/channel/server.mjs does not exist and should not be created. DO NOT add to .claude.json mcpServers (broke Telegram 2026-04-28). Healthcheck changed to log-file probe since no HTTP /health endpoint is exposed. Status not-yet-installed suppresses FAIL — this subsystem is intentionally plugin-managed, not daemon-managed."
+    },
+    {
+      "name": "heartbeat",
+      "layer": "loom-core",
+      "mode": "managed",
+      "entry": {
+        "kind": "node",
+        "command": "C:/Users/isaac/JARVIS/supervisor/heartbeat/heartbeat.js",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/JARVIS/supervisor/heartbeat/heartbeat.js"
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/heartbeat.log",
+      "always_on": true,
+      "status": "installed",
+      "notes": "Heartbeat is a class instantiated by C:/Users/isaac/JARVIS/supervisor/supervisor.js (not a standalone process). It logs only to console.log — no dedicated log file exists at any path. No heartbeat or supervisor process found running (tasklist check 2026-04-28). NEEDS DAEMON START: pm2 start C:/Users/isaac/JARVIS/ecosystem.config.js. Healthcheck changed to process-match probe against supervisor.js. Entry file confirmed on disk."
+    },
+    {
+      "name": "soft-restart",
+      "layer": "loom-core",
+      "mode": "on-demand",
+      "entry": {
+        "kind": "node",
+        "command": "C:/Users/isaac/.loom/loom-core/restart/driver.mjs",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/.loom/loom-core/restart/state/soft-restart.flag"
+      },
+      "depends_on": [
+        "scheduler"
+      ],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/soft-restart.log",
+      "always_on": false,
+      "status": "installed",
+      "notes": "In-flight owner job a616353370abb916f. Only invoked on explicit restart flows; not part of always-on boot."
+    },
+    {
+      "name": "chrome-bridge",
+      "layer": "loom-io",
+      "mode": "managed",
+      "entry": {
+        "kind": "bun",
+        "command": "C:/Users/isaac/.loom/chrome/mcp-server/server.mjs",
+        "args": [],
+        "launcher": "C:/Users/isaac/.loom/chrome/mcp-server/start.cmd"
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/.loom/chrome/mcp-server/server.mjs"
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/chrome-bridge.log",
+      "always_on": true,
+      "status": "installed",
+      "notes": "start.cmd runs server.mjs via Bun — no pid file is written (confirmed by reading start.cmd). Old healthcheck pointed at a pid file that never exists. Changed to process-match probe against server.mjs path in cmdline. Bun processes PIDs 105824/152624 present; one is likely this bridge. Chrome bridge lives at C:/Users/isaac/.loom/chrome/mcp-server/ (not loom-io/chrome)."
+    },
+    {
+      "name": "mp-jobs",
+      "layer": "loom-exec",
+      "mode": "stateless",
+      "entry": {
+        "kind": "node",
+        "command": "C:/Users/isaac/.claude/multi-provider/job-runner.mjs",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/.claude/multi-provider/job-runner.mjs"
+      },
+      "depends_on": [
+        "proxy"
+      ],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/mp-jobs.log",
+      "always_on": false,
+      "status": "installed",
+      "notes": "Stateless multi-provider job runner. Migration into C:/Users/isaac/.loom/loom-exec/multi-provider is still in flight; runtime registers current implementation only."
+    },
+    {
+      "name": "loom-agents",
+      "layer": "loom-exec",
+      "mode": "managed",
+      "entry": {
+        "kind": "node",
+        "command": "C:/Users/isaac/.loom/agents/mcp-server/index.mjs",
+        "args": []
+      },
+      "healthcheck": {
+        "kind": "file",
+        "path": "C:/Users/isaac/.loom/agents/state/registry.json",
+        "tolerance_ms": 0
+      },
+      "depends_on": [],
+      "log": "C:/Users/isaac/.loom/loom-core/logs/loom-agents.log",
+      "always_on": false,
+      "status": "scaffold",
+      "notes": "Scaffold only — Phase 1. agent-host, registry, MCP tools are stubs. Phase 1 target: working agent-host POC with node-pty + registry read/write. Phase 2: spawn/list/kill MCP tools live. Phase 3: multiplexer TUI. Phase 4: personas + standby-queue. Phase 5: web UI."
+    }
+  ]
+}

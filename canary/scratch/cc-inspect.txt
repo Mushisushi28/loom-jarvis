@@ -1,0 +1,13 @@
+﻿Version: 2.1.119
+Main: 
+Bin: {
+    "claude":  "bin/claude.exe"
+}
+bin
+node_modules
+cli-wrapper.cjs
+install.cjs
+LICENSE.md
+package.json
+README.md
+sdk-tools.d.ts

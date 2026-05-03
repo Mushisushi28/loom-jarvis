@@ -1,0 +1,101 @@
+{
+  "_comment": "Vault subset manifest for loom-canary. Consumed by bootstrap/install-canary.ps1. Paths are relative to C:\\Users\\isaac\\.claude\\ on source side, relative to .claude\\ on destination side inside LoomCanary profile.",
+  "source_root": "C:\\Users\\isaac\\.claude",
+  "dest_root": "$env:USERPROFILE\\.claude",
+
+  "include": [
+    {
+      "source": "C:\\Users\\isaac\\.claude\\skills",
+      "dest": "skills",
+      "recursive": true,
+      "note": "All skill definitions — no secrets"
+    },
+    {
+      "source": "C:\\Users\\isaac\\.claude\\hooks",
+      "dest": "hooks",
+      "recursive": true,
+      "note": "Hook examples for testing hook changes in canary"
+    },
+    {
+      "source": "C:\\Users\\isaac\\.claude\\agents",
+      "dest": "agents",
+      "recursive": true,
+      "note": "Agent catalog definitions only — not running state"
+    },
+    {
+      "source": "C:\\Users\\isaac\\.claude\\loom\\loom-tick.ps1",
+      "dest": "loom\\loom-tick.ps1",
+      "recursive": false,
+      "note": "Scheduler script for testing loom-tick changes"
+    },
+    {
+      "source": "C:\\Users\\isaac\\.claude\\tasks",
+      "dest": "tasks",
+      "recursive": true,
+      "note": "Task board scripts and schema — not live board state"
+    }
+  ],
+
+  "exclude": [
+    {
+      "path": "settings.local.json",
+      "reason": "Contains live OAuth tokens and API keys — NEVER copy"
+    },
+    {
+      "path": "settings.json",
+      "reason": "Contains installation-specific config — canary gets a clean one"
+    },
+    {
+      "path": "**/*.env",
+      "reason": "Any .env file contains secrets"
+    },
+    {
+      "path": "**/*token*",
+      "reason": "Tokens are secrets"
+    },
+    {
+      "path": "**/*secret*",
+      "reason": "Secrets are secrets"
+    },
+    {
+      "path": "**/*credential*",
+      "reason": "Credentials are secrets"
+    },
+    {
+      "path": "**/*password*",
+      "reason": "Passwords are secrets"
+    },
+    {
+      "path": "**/*oauth*",
+      "reason": "OAuth state is secrets"
+    },
+    {
+      "path": "vault",
+      "reason": "Entire vault/ contains sensitive data"
+    },
+    {
+      "path": "multi-provider",
+      "reason": "Proxy server — canary goes direct to Anthropic or gets its own proxy"
+    },
+    {
+      "path": "loom-core/logs",
+      "reason": "Irrelevant to canary, may contain PII"
+    },
+    {
+      "path": "episodes",
+      "reason": "Session snapshots — not needed in canary"
+    },
+    {
+      "path": "memory",
+      "reason": "Live memory state — canary gets a blank slate"
+    }
+  ],
+
+  "canary_settings_template": {
+    "_comment": "Minimal settings.json written fresh into canary .claude dir — no secrets",
+    "theme": "dark",
+    "autoUpdaterStatus": "disabled",
+    "permissions": [],
+    "mcpServers": {}
+  }
+}

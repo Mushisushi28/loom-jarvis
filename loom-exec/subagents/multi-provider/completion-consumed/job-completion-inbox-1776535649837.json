@@ -1,0 +1,26 @@
+[
+  {
+    "id": "mpjob_64d1184149b74f6e",
+    "model": "mp-zai-glm-5-turbo",
+    "cwd": "C:/Users/isaac",
+    "status": "failed",
+    "exitCode": 1,
+    "promptPreview": "Facts only, caveman style. You are doing recon and code edits for Dobson Headlights website.\n\nTASK 1: Find the Next.js source code. Search these locations:\n- C:/Users/isaac/chinook-projects/ (list all folders/subfolders 2 levels deep)\n- C:/",
+    "completedAt": "2026-04-18T17:52:44.179Z",
+    "stdoutPath": "C:\\Users\\isaac\\.claude\\multi-provider\\jobs\\mpjob_64d1184149b74f6e.stdout.txt",
+    "stderrPath": "C:\\Users\\isaac\\.claude\\multi-provider\\jobs\\mpjob_64d1184149b74f6e.stderr.txt",
+    "runnerError": null
+  },
+  {
+    "id": "mpjob_2df25d76c8f4d304",
+    "model": "mp-zai-glm-5-turbo",
+    "cwd": "C:/Users/isaac/Dobson/active/dobson-site",
+    "status": "failed",
+    "exitCode": 1,
+    "promptPreview": "Facts only, caveman style. Edit Next.js site files for Dobson Headlights. Business moved from Lethbridge to Calgary. Make ALL edits listed below. DO NOT touch blog posts or any files under /blog/.\n\nSITE ROOT: C:/Users/isaac/Dobson/active/do",
+    "completedAt": "2026-04-18T17:56:03.849Z",
+    "stdoutPath": "C:\\Users\\isaac\\.claude\\multi-provider\\jobs\\mpjob_2df25d76c8f4d304.stdout.txt",
+    "stderrPath": "C:\\Users\\isaac\\.claude\\multi-provider\\jobs\\mpjob_2df25d76c8f4d304.stderr.txt",
+    "runnerError": null
+  }
+]

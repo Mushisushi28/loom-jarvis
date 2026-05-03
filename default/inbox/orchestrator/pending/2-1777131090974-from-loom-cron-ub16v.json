@@ -1,0 +1,1 @@
+{"id":"1777131090974-loom-cron-ub16v","from":"loom-cron","to":"orchestrator","priority":"normal","timestamp":"2026-04-25T15:31:30.000Z","text":"Read HEARTBEAT.md and follow its instructions. Update your heartbeat, check inbox, review agent health via loom bus read-all-heartbeats, and work on coordination tasks.","reply_to":null}

@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+// Loom Chrome - native messaging host
+// Bridges Chrome extension stdin/stdout to a per-profile named pipe.
+//
+// Protocol with extension (Chrome native messaging):
+//   4-byte LE length + JSON body, both directions.
+//
+// Protocol with MCP server (named pipe):
+//   4-byte LE length + JSON body, both directions.
+//
+// Profile detection:
+//   1. Wait for first {type:"hello", profile_hint} message from extension.
+//   2. Walk parent process chain via Win32 API to find Chrome.exe and parse
+//      its --profile-directory command-line argument. Use that as the slug.
+//   3. Fall back to email-derived slug if Win32 walk fails.
+//
+// Pipe naming: \\.\pipe\loom-chrome-<slug>
+// Bridge ALWAYS connects as a CLIENT to the pipe; the MCP server listens.
+// If the MCP server isn't up yet, the bridge retries with backoff.
+
+import { createConnection } from "net";
+import { spawnSync, execFileSync } from "child_process";
+import { homedir } from "os";
+import { basename, dirname, join } from "path";
+import { mkdirSync, appendFileSync } from "fs";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const LOG_DIR = "C:\\Users\\isaac\\.loom\\chrome\\logs";
+const LOG_FILE = join(LOG_DIR, "bridge.log");
+const PIPE_RETRY_MS = 500;
+const PIPE_RETRY_MAX_MS = 8000;
+
+// ---- Logging (stderr + file; never stdout — that's the Chrome wire) ----
+function log(msg) {
+  const stamp = new Date().toISOString();
+  const line = `[${stamp}] [pid=${process.pid}] ${msg}\n`;
+  try {
+    mkdirSync(LOG_DIR, { recursive: true });
+    appendFileSync(LOG_FILE, line, "utf8");
+  } catch {}
+  try { if (process.stderr.writable) process.stderr.write(line); } catch {}
+}
+
+process.on("uncaughtException", (e) => log(`uncaughtException: ${e && e.stack || e}`));
+process.on("unhandledRejection", (e) => log(`unhandledRejection: ${e}`));
+
+// ---- Win32: walk to nearest chrome.exe ancestor and parse cmdline ----
+function getProcessInfo(pid) {
+  // Returns {pid, ppid, name, cmdline} via PowerShell CIM (WMI).
+  // Single PS invocation per call; ~50-150ms on warm machine.
+  try {
+    const ps = `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress`;
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+      encoding: "utf8",
+      timeout: 10000,
+      windowsHide: true,
+    });
+    const j = JSON.parse(out);
+    return {
+      pid: j.ProcessId,
+      ppid: j.ParentProcessId,
+      name: j.Name,
+      cmdline: j.CommandLine || "",
+    };
+  } catch (e) {
+    log(`getProcessInfo(${pid}) failed: ${e.message}`);
+    return null;
+  }
+}
+
+function findChromeAncestor(startPid, maxHops = 6) {
+  let pid = startPid;
+  for (let i = 0; i < maxHops; i++) {
+    const info = getProcessInfo(pid);
+    if (!info) return null;
+    const name = (info.name || "").toLowerCase();
+    if (name === "chrome.exe" || name.endsWith("\\chrome.exe")) {
+      return info;
+    }
+    if (!info.ppid || info.ppid === pid || info.ppid <= 4) return null;
+    pid = info.ppid;
+  }
+  return null;
+}
+
+function parseProfileDirArg(cmdline) {
+  if (!cmdline) return null;
+  const m = cmdline.match(/--profile-directory=("([^"]+)"|(\S+))/);
+  if (!m) return null;
+  return (m[2] || m[3] || "").trim();
+}
+
+function slugify(name) {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "default";
+}
+
+function detectProfileSlug(profileHint) {
+  // Try Win32 first (preferred)
+  try {
+    const ancestor = findChromeAncestor(process.ppid);
+    if (ancestor) {
+      const dirName = parseProfileDirArg(ancestor.cmdline);
+      if (dirName) {
+        const slug = slugify(dirName);
+        log(`profile via win32: chrome pid=${ancestor.pid} profile-directory="${dirName}" -> slug="${slug}"`);
+        return slug;
+      }
+      // No --profile-directory flag; fall through to profileHint
+      log(`profile via win32: chrome pid=${ancestor.pid} but no --profile-directory; using profileHint`);
+      // Don't return "default" here — let it fall through to the profileHint branch
+    }
+  } catch (e) {
+    log(`win32 profile detect failed: ${e.message}`);
+  }
+
+  // Fallback: profileHint UUID or email-derived slug
+  if (profileHint && typeof profileHint === "string") {
+    // If it looks like a UUID, use it directly (truncated to first 8 chars for readability)
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (uuidPattern.test(profileHint.trim())) {
+      const slug = profileHint.trim().slice(0, 8); // Use first 8 chars of UUID as slug
+      log(`profile via uuid hint: "${profileHint}" -> slug="${slug}"`);
+      return slug;
+    }
+    // Email-derived slug (legacy)
+    const local = profileHint.split("@")[0];
+    const slug = slugify(local);
+    log(`profile via fallback email hint: "${profileHint}" -> slug="${slug}"`);
+    return slug;
+  }
+
+  log("profile detect: no signal, defaulting to 'default'");
+  return "default";
+}
+
+// ---- Length-prefixed framing ----
+function writeFramed(stream, obj) {
+  const json = JSON.stringify(obj);
+  const buf = Buffer.from(json, "utf-8");
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(buf.length, 0);
+  try { stream.write(Buffer.concat([header, buf])); } catch (e) { log(`writeFramed err: ${e.message}`); }
+}
+
+// Generic incremental parser for length-prefixed JSON.
+class Framer {
+  constructor(onMessage) { this.buf = Buffer.alloc(0); this.onMessage = onMessage; }
+  feed(chunk) {
+    this.buf = Buffer.concat([this.buf, chunk]);
+    while (this.buf.length >= 4) {
+      const len = this.buf.readUInt32LE(0);
+      if (len === 0 || len > 50_000_000) {
+        log(`bad frame length ${len}, resetting buffer`);
+        this.buf = Buffer.alloc(0);
+        return;
+      }
+      if (this.buf.length < 4 + len) return;
+      const body = this.buf.subarray(4, 4 + len);
+      this.buf = this.buf.subarray(4 + len);
+      try {
+        const msg = JSON.parse(body.toString("utf-8"));
+        this.onMessage(msg);
+      } catch (e) {
+        log(`JSON parse err: ${e.message}`);
+      }
+    }
+  }
+}
+
+// ---- Main ----
+let pipeClient = null;
+let pipeReady = false;
+let pipeQueue = [];
+let pipePath = null;
+let profileSlug = null;
+let helloReceived = false;
+let pipeRetryMs = PIPE_RETRY_MS;
+
+function flushPipeQueue() {
+  if (!pipeReady || !pipeClient) return;
+  while (pipeQueue.length) {
+    const m = pipeQueue.shift();
+    writeFramed(pipeClient, m);
+  }
+}
+
+function connectPipe() {
+  if (!pipePath) return;
+  log(`pipe connect attempt -> ${pipePath}`);
+  pipeClient = createConnection(pipePath, () => {
+    log(`pipe connected: ${pipePath}`);
+    pipeReady = true;
+    pipeRetryMs = PIPE_RETRY_MS;
+    // Tell MCP about this connection (which profile)
+    writeFramed(pipeClient, { type: "bridge_hello", profile: profileSlug, ts: Date.now(), pid: process.pid });
+    flushPipeQueue();
+  });
+
+  const pipeFramer = new Framer((msg) => {
+    // Pipe -> Chrome extension (over stdout). Skip our own internal frames.
+    if (msg && (msg.type === "_pipe_internal_" || msg.type === "ping")) {
+      if (msg.type === "ping") writeFramed(pipeClient, { type: "pong", ts: Date.now() });
+      return;
+    }
+    writeFramed(process.stdout, msg);
+  });
+  pipeClient.on("data", (chunk) => pipeFramer.feed(chunk));
+  pipeClient.on("error", (err) => {
+    log(`pipe error: ${err.message}`);
+    pipeReady = false;
+  });
+  pipeClient.on("close", () => {
+    log("pipe closed");
+    pipeReady = false;
+    pipeClient = null;
+    const ms = pipeRetryMs;
+    pipeRetryMs = Math.min(pipeRetryMs * 2, PIPE_RETRY_MAX_MS);
+    setTimeout(connectPipe, ms);
+  });
+}
+
+// Stdin <- Chrome extension
+const stdinFramer = new Framer((msg) => {
+  if (!helloReceived && msg && msg.type === "hello") {
+    helloReceived = true;
+    profileSlug = detectProfileSlug(msg.profile_hint);
+    pipePath = `\\\\.\\pipe\\loom-chrome-${profileSlug}`;
+    log(`hello received from ext, profile_hint=${msg.profile_hint || "(none)"}, slug=${profileSlug}`);
+    writeFramed(process.stdout, { type: "ack", profile_id: profileSlug, ts: Date.now() });
+    connectPipe();
+    return;
+  }
+
+  // Anything else routes to the pipe
+  if (pipeReady && pipeClient) {
+    writeFramed(pipeClient, msg);
+  } else {
+    pipeQueue.push(msg);
+    if (pipeQueue.length > 200) pipeQueue.shift();
+  }
+});
+
+process.stdin.on("data", (chunk) => stdinFramer.feed(chunk));
+process.stdin.on("end", () => {
+  log("stdin end (Chrome disconnected) — exiting");
+  setTimeout(() => process.exit(0), 200);
+});
+process.stdin.on("close", () => {
+  log("stdin close — exiting");
+  setTimeout(() => process.exit(0), 200);
+});
+
+log(`loom-bridge boot, ppid=${process.ppid}, argv=${JSON.stringify(process.argv.slice(2))}`);
+
+// Heartbeat (debug only — every 60s prove we're alive)
+setInterval(() => log(`alive, helloReceived=${helloReceived}, pipeReady=${pipeReady}, profileSlug=${profileSlug}`), 60000).unref?.();

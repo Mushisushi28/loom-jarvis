@@ -1,0 +1,10 @@
+{
+  "sessions": {
+    "f3fb4727-3a8e-48de-bbde-174528749394": {
+      "activeMainModel": "zai/glm-5.1",
+      "lastChangedAt": "2026-04-16T07:17:37.199Z",
+      "provider": "zai",
+      "requestedBy": "main-modelctl"
+    }
+  }
+}

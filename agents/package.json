@@ -1,0 +1,14 @@
+{
+  "name": "loom-agents",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Loom agents subsystem — spawn and manage parallel Claude Code REPLs",
+  "main": "mcp-server/index.mjs",
+  "scripts": {
+    "test:poc": "node test/spawn-and-input.mjs"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "source": "loom-cron",
+  "cron_name": "heartbeat-cron",
+  "prompt": "No-op heartbeat tick. Update your heartbeat file: loom update-heartbeat --agent canary --status online",
+  "fired_at": "2026-04-28T16:45:50.708Z"
+}

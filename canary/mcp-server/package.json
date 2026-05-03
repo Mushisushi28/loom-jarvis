@@ -1,0 +1,9 @@
+{
+  "name": "loom-canary-mcp",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "loom-canary MCP server — Phase 2 real implementation",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}

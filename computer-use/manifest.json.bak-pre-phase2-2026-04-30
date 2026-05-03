@@ -1,0 +1,51 @@
+{
+  "name": "loom-computer-use",
+  "version": "1.0.0",
+  "description": "Loom MCP: 18 Windows-MCP tools + 3 management tools with per-agent Win32 desktop routing",
+  "architecture": "proxy",
+  "proxy_target": "uvx windows-mcp",
+  "desktop_isolation": {
+    "status": "phase-1",
+    "note": "Phase 1: child spawns on default desktop. Phase 2: pin via CreateProcess+lpDesktop to agent's CreateDesktopW handle from desktop-keeper.ps1"
+  },
+  "tools": [
+    { "name": "Click",       "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Type",        "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Scroll",      "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Move",        "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Shortcut",    "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Wait",        "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Snapshot",    "category": "snapshot", "status": "proxied", "agent_id": true },
+    { "name": "Screenshot",  "category": "snapshot", "status": "proxied", "agent_id": true },
+    { "name": "App",         "category": "app",      "status": "proxied", "agent_id": true },
+    { "name": "PowerShell",  "category": "shell",    "status": "proxied", "agent_id": true },
+    { "name": "MultiSelect", "category": "multi",    "status": "proxied", "agent_id": true },
+    { "name": "MultiEdit",   "category": "multi",    "status": "proxied", "agent_id": true },
+    { "name": "Process",     "category": "process",  "status": "proxied", "agent_id": true },
+    { "name": "Clipboard",   "category": "clipboard","status": "proxied", "agent_id": true },
+    { "name": "Scrape",      "category": "scrape",   "status": "proxied", "agent_id": true },
+    { "name": "Notification","category": "notify",   "status": "proxied", "agent_id": true },
+    { "name": "Registry",    "category": "registry", "status": "proxied", "agent_id": true },
+    { "name": "FileSystem",  "category": "fs",       "status": "proxied", "agent_id": true },
+    { "name": "loom__computer_use__set_agent_desktop", "category": "management", "status": "native", "agent_id": false },
+    { "name": "loom__computer_use__list_agents",       "category": "management", "status": "native", "agent_id": false },
+    { "name": "loom__computer_use__kill_agent",        "category": "management", "status": "native", "agent_id": false }
+  ],
+  "tool_count": {
+    "windows_mcp_proxied": 18,
+    "loom_native_management": 3,
+    "total": 21
+  },
+  "known_gaps": [
+    "Desktop pinning (spawnOnDesktop) is Phase 1 stub — all agents share the default Win32 desktop. Phase 2 integrates with desktop-keeper.ps1 CreateDesktopW handles to isolate keyboard/mouse/clipboard per agent.",
+    "uvx windows-mcp spawns one child process per agent_id. High agent counts (>10) will consume significant memory.",
+    "Child process reconnect on crash is automatic (respawn on next tool call) but any pending tool calls during crash are lost.",
+    "Clipboard tool in Phase 1 is not desktop-scoped — agents share the system clipboard. Phase 2 isolates via per-desktop clipboard.",
+    "Snapshot/Screenshot return base64 images that may exceed MCP message size limits with many concurrent agents — no chunking implemented yet."
+  ],
+  "mcp_registration": {
+    "command": "node",
+    "args": ["C:\\Users\\isaac\\.loom\\computer-use\\index.mjs"],
+    "settings_key": "loom-computer-use"
+  }
+}

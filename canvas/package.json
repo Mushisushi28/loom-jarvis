@@ -1,0 +1,17 @@
+{
+  "name": "loom-canvas-mcp",
+  "version": "0.1.0",
+  "description": "Loom virtual-monitor layer — dedicated display surfaces and per-agent isolated input routing.",
+  "type": "module",
+  "private": true,
+  "main": "mcp-server/index.mjs",
+  "scripts": {
+    "start": "node mcp-server/index.mjs",
+    "test": "node test/proof-of-input.mjs"
+  },
+  "dependencies": {},
+  "license": "MIT",
+  "loomSubsystem": "canvas",
+  "phase": "1-scaffold-mock",
+  "requires_isaac_action": "install/install-vdd.ps1"
+}

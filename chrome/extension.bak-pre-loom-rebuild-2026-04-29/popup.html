@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Loom Chrome</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; width: 280px; padding: 16px; background: #0a0a0a; color: #fff; }
+    h1 { font-size: 14px; margin: 0 0 8px 0; letter-spacing: 0.05em; color: #fff; }
+    .tag { font-size: 10px; color: #888; margin-bottom: 12px; letter-spacing: 0.1em; }
+    .row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; border-bottom: 1px solid #222; }
+    .row span:first-child { color: #999; }
+    .row span:last-child { color: #fff; font-family: monospace; }
+    .ok { color: #6dd66d; }
+    .err { color: #ff6b6b; }
+  </style>
+</head>
+<body>
+  <h1>LOOM CHROME</h1>
+  <div class="tag">profile-aware browser bridge</div>
+  <div class="row"><span>extension</span><span id="ext-id">...</span></div>
+  <div class="row"><span>profile hint</span><span id="profile">...</span></div>
+  <div class="row"><span>native host</span><span id="status">...</span></div>
+  <script>
+    const id = chrome.runtime.id;
+    document.getElementById("ext-id").textContent = id.slice(0, 12) + "...";
+    chrome.identity.getProfileUserInfo({ accountStatus: "ANY" }, (info) => {
+      document.getElementById("profile").textContent = info.email ? info.email.split("@")[0] : "(none)";
+    });
+    chrome.runtime.getBackgroundPage ? null : null;
+    document.getElementById("status").textContent = "see service worker";
+    document.getElementById("status").className = "ok";
+  </script>
+</body>
+</html>

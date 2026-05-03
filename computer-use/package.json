@@ -1,0 +1,13 @@
+{
+  "name": "loom-computer-use",
+  "version": "1.0.0",
+  "description": "Loom MCP: wraps all 18 Windows-MCP tools with per-agent desktop routing",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

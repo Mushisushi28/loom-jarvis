@@ -1,0 +1,108 @@
+﻿# loom-tick.ps1
+# JARVIS Loom persistent scheduler - runs every minute via Windows Task Scheduler.
+# Reads schedule.jsonl, fires due rows into inbox/, marks fired=true.
+#
+# Storage: C:\Users\isaac\.claude\loom\schedule.jsonl (append-only ndjson, rewritten on tick to flip fired flag)
+# Inbox:   C:\Users\isaac\.claude\loom\inbox\<ts>-<id>.md
+# Log:     C:\Users\isaac\.claude\loom\logs\loom-tick.log
+
+$ErrorActionPreference = 'Stop'
+
+$LoomDir   = 'C:\Users\isaac\.claude\loom'
+$Queue     = Join-Path $LoomDir 'schedule.jsonl'
+$InboxDir  = Join-Path $LoomDir 'inbox'
+$LogDir    = Join-Path $LoomDir 'logs'
+$LogFile   = Join-Path $LogDir 'loom-tick.log'
+
+if (-not (Test-Path $InboxDir)) { New-Item -ItemType Directory -Force -Path $InboxDir | Out-Null }
+if (-not (Test-Path $LogDir))   { New-Item -ItemType Directory -Force -Path $LogDir   | Out-Null }
+if (-not (Test-Path $Queue))    { Set-Content -Path $Queue -Value '' -Encoding UTF8 -NoNewline; exit 0 }
+
+function Write-Log([string]$msg) {
+    $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
+    Add-Content -Path $LogFile -Value "[$stamp] $msg" -Encoding UTF8
+}
+
+$now = Get-Date
+$lines = Get-Content -Path $Queue -Encoding UTF8 -ErrorAction SilentlyContinue
+if (-not $lines) { exit 0 }
+
+$rewritten = New-Object System.Collections.Generic.List[string]
+$firedCount = 0
+
+foreach ($line in $lines) {
+    $trimmed = $line.Trim()
+    if (-not $trimmed) { continue }
+
+    try {
+        $row = $trimmed | ConvertFrom-Json
+    } catch {
+        Write-Log "SKIP_BAD_JSON: $trimmed"
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    if ($row.fired -eq $true) {
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    $fireAt = $null
+    try { $fireAt = [datetimeoffset]::Parse($row.fire_at).LocalDateTime } catch {
+        Write-Log "SKIP_BAD_DATE: id=$($row.id) fire_at=$($row.fire_at)"
+        $rewritten.Add($trimmed)
+        continue
+    }
+
+    if ($now -ge $fireAt) {
+        # Fire it.
+        $ts = (Get-Date -Format 'yyyyMMddHHmmss')
+        $safeId = ($row.id -replace '[^a-zA-Z0-9-]', '')
+        $inboxFile = Join-Path $InboxDir "$ts-$safeId.md"
+
+        $body = @()
+        $body += "# Loom Inbox Message"
+        $body += ""
+        $body += "- id: $($row.id)"
+        $body += "- scheduled_for: $($row.fire_at)"
+        $body += "- fired_at: $(Get-Date -Format 'o')"
+        $body += "- channel: $($row.channel)"
+        $body += "- owner: $($row.owner)"
+        $body += ""
+        $body += "## Prompt"
+        $body += ""
+        $body += "$($row.prompt)"
+        Set-Content -Path $inboxFile -Value ($body -join "`r`n") -Encoding UTF8
+
+        # Optional: telegram channel
+        if ($row.channel -eq 'telegram') {
+            try {
+                $relayUrl = 'http://127.0.0.1:18766/sendMessage'
+                $payload = @{
+                    chat_id = 7949309437
+                    text    = "[Loom] $($row.prompt)"
+                } | ConvertTo-Json -Compress
+                Invoke-RestMethod -Uri $relayUrl -Method POST -Body $payload -ContentType 'application/json' -TimeoutSec 5 | Out-Null
+                Write-Log "TG_SENT: id=$($row.id)"
+            } catch {
+                Write-Log "TG_FAIL: id=$($row.id) err=$($_.Exception.Message)"
+            }
+        }
+
+        $row | Add-Member -NotePropertyName fired -NotePropertyValue $true -Force
+        $row | Add-Member -NotePropertyName fired_at -NotePropertyValue (Get-Date -Format 'o') -Force
+        $rewritten.Add(($row | ConvertTo-Json -Compress -Depth 6))
+        $firedCount++
+        Write-Log "FIRED: id=$($row.id) -> $inboxFile"
+    } else {
+        $rewritten.Add($trimmed)
+    }
+}
+
+# Atomically rewrite queue (only if anything fired this tick).
+if ($firedCount -gt 0) {
+    $tmp = "$Queue.tmp"
+    Set-Content -Path $tmp -Value ($rewritten -join "`r`n") -Encoding UTF8
+    Move-Item -Path $tmp -Destination $Queue -Force
+    Write-Log "TICK_DONE: fired=$firedCount remaining=$(($rewritten | Where-Object { ($_ | ConvertFrom-Json).fired -ne $true }).Count)"
+}

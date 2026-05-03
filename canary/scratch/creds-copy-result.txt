@@ -1,0 +1,1 @@
+RESULT: size=994 path=C:\Users\LoomCanary\.claude\.credentials.json

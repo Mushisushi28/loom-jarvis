@@ -1,0 +1,161 @@
+﻿{
+    "name":  "loom-canvas",
+    "version":  "0.1.0",
+    "description":  "Loom virtual-monitor layer â€” gives JARVIS dedicated display surfaces and per-agent isolated input routing without touching Isaac\u0027s physical screen.",
+    "subsystem":  "canvas",
+    "status":  "phase2-multi-desktop",
+    "spec":  "C:/Users/isaac/.claude/projects/C--Users-isaac/memory/spec_loom_canvas_2026-04-28.md",
+    "tool_prefix":  "loom__canvas__",
+    "phase":  "phase2-multi-desktop",
+    "license":  "MIT (planned)",
+    "brand":  "loom",
+    "created":  "2026-04-29",
+    "requires_isaac_action":  [
+                                  "install-vdd: run C:/Users/isaac/.loom/canvas/install/install-vdd.ps1 as Administrator, then reboot"
+                              ],
+    "driver_status":  "installed",
+    "driver_variant":  "VirtualDrivers/Virtual-Display-Driver (IDD, SignPath-signed)",
+    "driver_config_path":  "C:/VirtualDisplayDriver/vdd_settings.xml",
+    "driver_config_path_legacy":  "C:/IddSampleDriver/option.txt",
+    "state_file":  "C:/Users/isaac/.loom/canvas/state.json",
+    "tools":  [
+                  {
+                      "name":  "loom__canvas__list",
+                      "description":  "List all display canvases (physical + virtual)",
+                      "status":  "works-now",
+                      "win32":  "Get-PnpDevice -Class Display + EnumDisplayMonitors",
+                      "mock_safe":  true
+                  },
+                  {
+                      "name":  "loom__canvas__create",
+                      "description":  "Create a virtual monitor canvas via VDD (adds NEW device instance, does NOT restart existing instances)",
+                      "status":  "works-now",
+                      "win32":  "SetupAPI DIF_REGISTERDEVICE (elevated) + pnputil /add-driver oem347.inf /install (elevated) — no vdd_settings.xml edit, no restart of ROOT\\MTTVDD\\0000",
+                      "mock_safe":  true,
+                      "requires_driver":  true,
+                      "runtime_create":  true,
+                      "implementation":  "multi-instance: each canvas = separate ROOT\\MTTVDD\\NNNN device node"
+                  },
+                  {
+                      "name":  "loom__canvas__attach",
+                      "description":  "Move a window (HWND) onto a specific canvas using MoveWindow Win32 API",
+                      "status":  "works-now",
+                      "win32":  "User32::MoveWindow via PowerShell PInvoke",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__screenshot",
+                      "description":  "Capture screenshot scoped to one display by index",
+                      "status":  "works-now",
+                      "win32":  "nircmd savescreenshotfull or PowerShell [System.Windows.Forms.Screen]::AllScreens",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__list_windows_on",
+                      "description":  "Enumerate top-level windows whose center falls within a canvas display rectangle",
+                      "status":  "works-now",
+                      "win32":  "EnumWindows + MonitorFromWindow via PowerShell",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__spectate_url",
+                      "description":  "Return VNC/RDP spectate URL for a canvas, or setup instructions if not configured",
+                      "status":  "stub",
+                      "win32":  "none",
+                      "mock_safe":  true
+                  },
+                  {
+                      "name":  "loom__canvas__destroy",
+                      "description":  "Tear down a virtual canvas by removing its specific device instance (pnputil /remove-device ROOT\\MTTVDD\\NNNN)",
+                      "status":  "works-now",
+                      "win32":  "pnputil /remove-device ROOT\\MTTVDD\\NNNN (elevated) — targeted, does not affect other instances",
+                      "mock_safe":  false,
+                      "requires_driver":  true,
+                      "implementation":  "targeted: removes only the specific instance_id stored in state.json virtual_canvases[].instance_id"
+                  },
+                  {
+                      "name":  "loom__input__send_click",
+                      "description":  "Send WM_LBUTTONDOWN/UP to a specific HWND without moving the system cursor",
+                      "status":  "works-now",
+                      "win32":  "User32::PostMessage WM_LBUTTONDOWN + WM_LBUTTONUP",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__input__send_key",
+                      "description":  "Send WM_KEYDOWN/UP to a specific HWND without stealing focus",
+                      "status":  "works-now",
+                      "win32":  "User32::PostMessage WM_KEYDOWN + WM_KEYUP",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__input__type",
+                      "description":  "Send WM_CHAR series to a specific HWND for text input without focus grab",
+                      "status":  "works-now",
+                      "win32":  "User32::PostMessage WM_CHAR",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__open_chrome_on",
+                      "description":  "Open Chrome on a specific canvas with correct --window-position flags",
+                      "status":  "stub",
+                      "win32":  "shell exec Chrome with computed --window-position=X,Y --start-maximized",
+                      "mock_safe":  true
+                  },
+                  {
+                      "name":  "loom__input__create_desktop",
+                      "description":  "Create a new Win32 Desktop object on WinSta0 for per-agent input isolation",
+                      "status":  "works-now",
+                      "win32":  "user32::CreateDesktopW via PowerShell PInvoke",
+                      "mock_safe":  false,
+                      "phase":  "phase2-multi-desktop",
+                      "isolation":  "each desktop has own cursor position, keyboard focus, clipboard"
+                  },
+                  {
+                      "name":  "loom__input__spawn_on_desktop",
+                      "description":  "Launch an executable pinned to a named desktop via CreateProcessW + STARTUPINFOW.lpDesktop",
+                      "status":  "works-now",
+                      "win32":  "kernel32::CreateProcessW with STARTUPINFOW.lpDesktop = WinSta0\\\u003cname\u003e",
+                      "mock_safe":  false,
+                      "phase":  "phase2-multi-desktop"
+                  },
+                  {
+                      "name":  "loom__input__send_input_to_desktop",
+                      "description":  "Send real SendInput mouse/keyboard events scoped to a named desktop via SetThreadDesktop in a fresh child process",
+                      "status":  "works-now",
+                      "win32":  "user32::SetThreadDesktop + user32::SendInput in fresh powershell.exe child (no UI state)",
+                      "mock_safe":  false,
+                      "phase":  "phase2-multi-desktop",
+                      "caveat":  "SetThreadDesktop requires a fresh thread/process with no prior UI state; child process pattern enforces this"
+                  },
+                  {
+                      "name":  "loom__input__list_desktops",
+                      "description":  "Enumerate all Win32 Desktop objects in WinSta0",
+                      "status":  "works-now",
+                      "win32":  "user32::EnumDesktopsW via PowerShell PInvoke",
+                      "mock_safe":  true,
+                      "phase":  "phase2-multi-desktop"
+                  },
+                  {
+                      "name":  "loom__input__destroy_desktop",
+                      "description":  "Kill processes on a Loom desktop, release handle, remove from state",
+                      "status":  "works-now",
+                      "win32":  "user32::OpenDesktopW + CloseDesktop after Stop-Process on tracked PIDs",
+                      "mock_safe":  false,
+                      "phase":  "phase2-multi-desktop"
+                  }
+              ],
+    "healthcheck":  {
+                        "type":  "file-probe",
+                        "path":  "C:/Users/isaac/.loom/canvas/mcp-server/index.mjs"
+                    },
+    "driver_version":  "25.7.23",
+    "driver_installed_at":  "2026-04-30T15:34:18Z",
+    "loom__canvas__create_implementation":  "multi-instance: SetupAPI DIF_REGISTERDEVICE + pnputil /add-driver /install elevated. Each canvas = new ROOT\\MTTVDD\\NNNN. No vdd_settings.xml edit. No restart of existing instances.",
+    "multi_instance_verified":  "2026-04-30: confirmed 3-\u003e4 AllScreens, DISPLAY25 undisturbed, teardown via /remove-device clean",
+    "multi_desktop_added":  "2026-04-30: 5 new tools added -- loom__input__create_desktop, spawn_on_desktop, send_input_to_desktop, list_desktops, destroy_desktop",
+    "multi_desktop_helpers":  [
+                                  "C:/Users/isaac/.loom/canvas/input/desktop-manager.ps1",
+                                  "C:/Users/isaac/.loom/canvas/input/send-input-helper.ps1"
+                              ],
+    "multi_desktop_strategy":  "Win32 Desktop objects on WinSta0; CreateProcessW with STARTUPINFOW.lpDesktop; SetThreadDesktop+SendInput in fresh child process"
+}

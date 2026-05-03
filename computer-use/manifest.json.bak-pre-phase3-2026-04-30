@@ -1,0 +1,61 @@
+{
+  "name": "loom-computer-use",
+  "version": "2.0.0",
+  "description": "Loom MCP: 18 Windows-MCP tools + 4 management tools with per-agent Win32 desktop routing",
+  "architecture": "proxy",
+  "proxy_target": "uvx windows-mcp",
+  "desktop_isolation": {
+    "status": "phase-2",
+    "method": "CreateProcessW+lpDesktop",
+    "note": "Phase 2: spawn-on-desktop.ps1 calls CreateProcessW with STARTUPINFO.lpDesktop=WinSta0/<name>. Child inherits stdio via STARTF_USESTDHANDLES+bInheritHandles. desktop-keeper.ps1 holds desktop handles alive. Different agents get different Win32 desktops — keyboard/mouse/clipboard isolated.",
+    "fallback": "If CreateProcessW fails or keeper is unavailable, falls back to WinSta0\\Default with log warning."
+  },
+  "tools": [
+    { "name": "Click",       "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Type",        "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Scroll",      "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Move",        "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Shortcut",    "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Wait",        "category": "input",    "status": "proxied", "agent_id": true },
+    { "name": "Snapshot",    "category": "snapshot", "status": "proxied", "agent_id": true },
+    { "name": "Screenshot",  "category": "snapshot", "status": "proxied", "agent_id": true },
+    { "name": "App",         "category": "app",      "status": "proxied", "agent_id": true },
+    { "name": "PowerShell",  "category": "shell",    "status": "proxied", "agent_id": true },
+    { "name": "MultiSelect", "category": "multi",    "status": "proxied", "agent_id": true },
+    { "name": "MultiEdit",   "category": "multi",    "status": "proxied", "agent_id": true },
+    { "name": "Process",     "category": "process",  "status": "proxied", "agent_id": true },
+    { "name": "Clipboard",   "category": "clipboard","status": "proxied", "agent_id": true },
+    { "name": "Scrape",      "category": "scrape",   "status": "proxied", "agent_id": true },
+    { "name": "Notification","category": "notify",   "status": "proxied", "agent_id": true },
+    { "name": "Registry",    "category": "registry", "status": "proxied", "agent_id": true },
+    { "name": "FileSystem",  "category": "fs",       "status": "proxied", "agent_id": true },
+    { "name": "loom__computer_use__set_agent_desktop", "category": "management", "status": "native", "agent_id": false },
+    { "name": "loom__computer_use__list_agents",       "category": "management", "status": "native", "agent_id": false },
+    { "name": "loom__computer_use__kill_agent",        "category": "management", "status": "native", "agent_id": false },
+    { "name": "loom__computer_use__list_desktops",     "category": "management", "status": "native", "agent_id": false }
+  ],
+  "tool_count": {
+    "windows_mcp_proxied": 18,
+    "loom_native_management": 4,
+    "total": 22
+  },
+  "phase_2_components": {
+    "spawn-on-desktop.ps1": "PowerShell CreateProcessW wrapper. Inherits stdio handles, pins child to named Win32 desktop, blocks until child exits.",
+    "desktop-keeper.ps1": "Long-running keeper holding CreateDesktopW handles open (sourced from .loom/canvas/input/). JSON-RPC protocol: create/list/destroy/ping/shutdown.",
+    "keeper_lifecycle": "Started eagerly at MCP server boot. Shutdown on stdin close or process exit."
+  },
+  "known_gaps": [
+    "windows-mcp behavior on non-default desktops is untested: UI Automation and GetForegroundWindow may return NULL on hidden desktops. If windows-mcp init hangs, fall back to Option C (SetThreadDesktop).",
+    "uvx windows-mcp spawns one child process per agent_id via a PS relay (2 processes per agent: powershell.exe + uvx). High agent counts (>10) consume more memory.",
+    "Child process reconnect on crash is automatic (respawn on next tool call) but pending tool calls during crash are lost.",
+    "Clipboard tool: per-desktop clipboard isolation is a Win32 guarantee — each desktop has its own clipboard. This is automatically correct in Phase 2.",
+    "Snapshot/Screenshot return base64 images that may exceed MCP message size limits with many concurrent agents — no chunking implemented yet.",
+    "Job Object not used to link PS wrapper + child lifecycle. If PS is killed without child exiting, child becomes orphan. Known gap; acceptable for Phase 2.",
+    "CreateProcessW falls back to Default desktop on failure — silent degradation, no hard error to caller."
+  ],
+  "mcp_registration": {
+    "command": "node",
+    "args": ["C:\\Users\\isaac\\.loom\\computer-use\\index.mjs"],
+    "settings_key": "loom-computer-use"
+  }
+}

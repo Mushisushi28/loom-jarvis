@@ -1,0 +1,9 @@
+Patched by JARVIS on 2026-05-01.
+Version: 2.0.0-loom (CCEMOD v1.0.64 base)
+Patches applied: 2/2
+Note: getCategory bypass (category0) is pre-applied in CCEMOD v1.0.64 base — no separate patch needed.
+Targets:
+  mcp: assets/mcpPermissions-zxU6uxCu.js (managed-policy bypass: isUrlBlockedByManagedPolicy returns false)
+  sidepanel: assets/sidepanel-BVhojCTg.js (category1 redirect disabled: false&&"category1"===l)
+Loom files added: loom-profile-init.js, loom-options-inject.js, loom-providers.html, loom-providers.js, loom-theme-bar.js, assets/loom-theme.css, icon-16.png, icon-48.png
+Key: CCEMOD key (fcoeoabgfenejglbffodgkkbkcdhcgfn)

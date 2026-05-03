@@ -1,0 +1,16 @@
+{
+  "_comment": "JARVIS-on-Loom Phase 1 (2026-04-26). Telegram intentionally disabled — Phase 2B handles bot migration with a dedicated test bot. Cron channel enabled for canary's existing heartbeat-cron + room for jarvis Phase-2A shadow heartbeat. agent_routing maps Isaac's chat_id to jarvis so Phase 2B has the routing pre-wired the day telegram flips on.",
+  "channels": {
+    "telegram": {
+      "enabled": false,
+      "bot_token": "",
+      "chat_id_allowlist": ["7949309437"],
+      "agent_routing": { "7949309437": "jarvis" },
+      "default_agent": "jarvis"
+    },
+    "cron": {
+      "enabled": true,
+      "agents": ["canary", "jarvis"]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+﻿{
+  "name": "loom-screen-mcp",
+  "version": "0.1.0",
+  "description": "Loom OS-level computer use MCP — browser + desktop unified surface (scaffold).",
+  "type": "module",
+  "private": true,
+  "main": "mcp-server/index.mjs",
+  "scripts": {
+    "start": "node mcp-server/index.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.28.0"
+  },
+  "license": "MIT",
+  "loomSubsystem": "screen"
+}

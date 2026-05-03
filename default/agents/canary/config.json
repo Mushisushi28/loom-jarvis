@@ -1,0 +1,20 @@
+{
+  "agent_name": "canary",
+  "enabled": true,
+  "startup_delay": 0,
+  "max_session_seconds": 255600,
+  "max_crashes_per_day": 10,
+  "working_directory": "",
+  "timezone": "",
+  "crons": [
+    {
+      "name": "heartbeat-cron",
+      "type": "recurring",
+      "interval": "1m",
+      "prompt": "No-op heartbeat tick. Update your heartbeat file: loom update-heartbeat --agent canary --status online"
+    }
+  ],
+  "ecosystem": {
+    "local_version_control": { "enabled": true }
+  }
+}

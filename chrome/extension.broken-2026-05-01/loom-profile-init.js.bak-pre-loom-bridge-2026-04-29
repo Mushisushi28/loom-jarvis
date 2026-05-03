@@ -1,0 +1,63 @@
+// loom-profile-init.js
+// Runs as the FIRST module in the Loom Chrome service worker.
+// Generates a stable per-profile UUID (once, persisted to chrome.storage.local).
+// Sends the UUID to the native messaging host on every connect so the MCP server
+// can map this Chrome profile to its named pipe: \\.\pipe\loom-chrome-<uuid>.
+//
+// The UUID is also exposed as globalThis.LOOM_PROFILE_SLUG for other SW modules.
+
+(async function loomProfileInit() {
+  const STORAGE_KEY = "loom_profile_uuid";
+  const NATIVE_HOST = "com.loom.chrome";
+
+  let profileUuid;
+
+  try {
+    const stored = await chrome.storage.local.get(STORAGE_KEY);
+    if (stored[STORAGE_KEY]) {
+      profileUuid = stored[STORAGE_KEY];
+    } else {
+      // Generate a new UUID for this Chrome profile
+      profileUuid = crypto.randomUUID();
+      await chrome.storage.local.set({ [STORAGE_KEY]: profileUuid });
+      console.log("[loom-profile-init] Generated new profile UUID:", profileUuid);
+    }
+  } catch (e) {
+    // Fallback: use "default" so the MCP server always has something to connect to
+    console.warn("[loom-profile-init] storage error, using slug 'default':", e);
+    profileUuid = "default";
+  }
+
+  // Expose for other service worker modules
+  globalThis.LOOM_PROFILE_SLUG = profileUuid;
+
+  // Attempt to connect to native host and send profile slug
+  // This runs eagerly at SW startup — failure is non-fatal (host may not be running)
+  try {
+    const port = chrome.runtime.connectNative(NATIVE_HOST);
+    port.postMessage({ type: "loom_profile_hello", profileSlug: profileUuid });
+    port.onDisconnect.addListener(() => {
+      // Non-fatal — native host may not be running
+      if (chrome.runtime.lastError) {
+        console.debug("[loom-profile-init] native host not connected:", chrome.runtime.lastError.message);
+      }
+    });
+  } catch (e) {
+    console.debug("[loom-profile-init] connectNative skipped:", e.message);
+  }
+
+  // Listen for messages from the extension popup/sidepanel requesting the slug
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "LOOM_GET_PROFILE_SLUG") {
+      sendResponse({ profileSlug: profileUuid });
+      return true;
+    }
+    // Handle custom provider updates from loom-providers.html
+    if (msg && msg.type === "LOOM_PROVIDERS_UPDATED") {
+      console.log("[loom-profile-init] custom providers updated:", JSON.stringify(msg.state).slice(0, 200));
+      // Future: apply routing override here
+      sendResponse({ ok: true });
+      return true;
+    }
+  });
+})();

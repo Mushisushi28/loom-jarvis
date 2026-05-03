@@ -1,0 +1,10 @@
+{
+  "updated_at": "2026-04-28T16:45:50.724Z",
+  "crons": [
+    {
+      "name": "heartbeat-cron",
+      "last_fire": "2026-04-28T16:45:50.724Z",
+      "interval": "1m"
+    }
+  ]
+}

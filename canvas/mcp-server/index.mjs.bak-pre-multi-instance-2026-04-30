@@ -1,0 +1,706 @@
+/**
+ * loom-canvas MCP server — virtual monitor + per-agent isolated input
+ *
+ * Phase 1 (current): scaffold-mock
+ *   - loom__canvas__list        works now (real display query via PowerShell)
+ *   - loom__canvas__create      mock-only (writes config; needs VDD driver installed)
+ *   - loom__canvas__attach      works now (MoveWindow via PowerShell PInvoke)
+ *   - loom__canvas__screenshot  works now (per-display capture)
+ *   - loom__canvas__list_windows_on  works now (EnumWindows + MonitorFromWindow)
+ *   - loom__canvas__spectate_url     stub
+ *   - loom__input__send_click   works now (PostMessage WM_LBUTTONDOWN to HWND)
+ *   - loom__input__send_key     works now (PostMessage WM_KEYDOWN to HWND)
+ *   - loom__input__type         works now (PostMessage WM_CHAR series to HWND)
+ *
+ * Phase 2 (after VDD install): create/destroy become functional.
+ *
+ * Win32 strategy: all native calls go through PowerShell Add-Type PInvoke shims.
+ * No ffi-napi / koffi required — keeps install to zero native deps.
+ *
+ * State file: C:/Users/isaac/.loom/canvas/state.json
+ *   { "active_canvas": 0, "agent_contexts": { "<agent_id>": { "canvas_id": 0, "hwnd": null } } }
+ */
+
+import { createServer } from 'node:net';
+import { execSync, execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const CANVAS_DIR = join(__dirname, '..');
+const STATE_FILE = join(CANVAS_DIR, 'state.json');
+const VDD_CONFIG = 'C:\\IddSampleDriver\\option.txt';
+const VDD_SETTINGS_XML = 'C:\\VirtualDisplayDriver\\vdd_settings.xml';
+const VDD_DEVICE_ID = 'ROOT\\MTTVDD\\0000';
+
+// ---------- State helpers ----------
+
+function loadState() {
+  if (!existsSync(STATE_FILE)) {
+    return { active_canvas: 0, agent_contexts: {}, virtual_canvases: [] };
+  }
+  return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+}
+
+function saveState(state) {
+  writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8');
+}
+
+// ---------- PowerShell runner ----------
+
+function ps(script) {
+  const escaped = script.replace(/"/g, '\\"');
+  const result = execFileSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-Command', script
+  ], { encoding: 'utf8', timeout: 15000 });
+  return result.trim();
+}
+
+// ---------- Display enumeration ----------
+
+const LIST_DISPLAYS_PS = `
+Add-Type -AssemblyName System.Windows.Forms
+$screens = [System.Windows.Forms.Screen]::AllScreens
+$i = 0
+foreach ($s in $screens) {
+  [pscustomobject]@{
+    index = $i
+    name = $s.DeviceName
+    width = $s.Bounds.Width
+    height = $s.Bounds.Height
+    x = $s.Bounds.X
+    y = $s.Bounds.Y
+    isPrimary = $s.Primary
+    bitsPerPixel = $s.BitsPerPixel
+  }
+  $i++
+} | ConvertTo-Json -Compress
+`;
+
+function listDisplays() {
+  try {
+    const raw = ps(LIST_DISPLAYS_PS);
+    const parsed = JSON.parse(raw);
+    // Normalise: single monitor returns object, multiple returns array
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch (e) {
+    return [{ error: e.message }];
+  }
+}
+
+// ---------- Window enumeration ----------
+
+/**
+ * Returns top-level windows whose center point falls within the bounding rect
+ * of a given display index. Uses PowerShell + user32 EnumWindows + MonitorFromWindow.
+ */
+function listWindowsOn(canvasId) {
+  const displays = listDisplays();
+  const display = displays[canvasId];
+  if (!display) return { error: `No display at index ${canvasId}` };
+
+  const psScript = `
+Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public class WinEnum {
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lp, IntPtr p);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X,Y; }
+  public delegate bool EnumWindowsProc(IntPtr h, IntPtr p);
+  public static List<string[]> GetWindows() {
+    var list = new List<string[]>();
+    EnumWindows((h, p) => {
+      if (!IsWindowVisible(h)) return true;
+      RECT r; if (!GetWindowRect(h, out r)) return true;
+      var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+      if (sb.Length == 0) return true;
+      list.Add(new string[]{ h.ToString(), sb.ToString(),
+        r.Left.ToString(), r.Top.ToString(), r.Right.ToString(), r.Bottom.ToString() });
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
+}
+"@
+
+$x0=${display.x}; $y0=${display.y}; $x1=${display.x + display.width}; $y1=${display.y + display.height}
+
+$windows = [WinEnum]::GetWindows()
+$result = @()
+foreach ($w in $windows) {
+  $cx = ([int]$w[2] + [int]$w[4]) / 2
+  $cy = ([int]$w[3] + [int]$w[5]) / 2
+  if ($cx -ge $x0 -and $cx -lt $x1 -and $cy -ge $y0 -and $cy -lt $y1) {
+    $result += [pscustomobject]@{hwnd=$w[0]; title=$w[1]; left=[int]$w[2]; top=[int]$w[3]; right=[int]$w[4]; bottom=[int]$w[5]}
+  }
+}
+$result | ConvertTo-Json -Compress
+`;
+
+  try {
+    const raw = ps(psScript);
+    if (!raw || raw === 'null') return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// ---------- Per-display screenshot ----------
+
+function screenshotCanvas(canvasId, outPath) {
+  const displays = listDisplays();
+  const d = displays[canvasId];
+  if (!d) return { error: `No display at index ${canvasId}` };
+
+  const ts = Date.now();
+  const dest = outPath || `C:\\Users\\isaac\\.loom\\canvas\\screenshots\\canvas-${canvasId}-${ts}.png`;
+
+  const psScript = `
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$screen = [System.Windows.Forms.Screen]::AllScreens[${canvasId}]
+$b = New-Object System.Drawing.Bitmap($screen.Bounds.Width, $screen.Bounds.Height)
+$g = [System.Drawing.Graphics]::FromImage($b)
+$g.CopyFromScreen($screen.Bounds.Location, [System.Drawing.Point]::Empty, $screen.Bounds.Size)
+$g.Dispose()
+$b.Save("${dest.replace(/\\/g, '\\\\')}")
+$b.Dispose()
+Write-Output "${dest.replace(/\\/g, '\\\\')}"
+`;
+
+  try {
+    // Ensure screenshot dir exists
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-Command', `New-Item -ItemType Directory -Force -Path "C:\\Users\\isaac\\.loom\\canvas\\screenshots" | Out-Null`
+    ]);
+    const result = ps(psScript);
+    return { path: result, canvas_id: canvasId, display: d };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// ---------- Attach window to canvas ----------
+
+function attachWindow(hwnd, canvasId) {
+  const displays = listDisplays();
+  const d = displays[canvasId];
+  if (!d) return { error: `No display at index ${canvasId}` };
+
+  // Move window to canvas and resize to fill it
+  const psScript = `
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinMover {
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int h2, bool repaint);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+}
+"@
+$hwnd = [IntPtr]${hwnd}
+[WinMover]::ShowWindow($hwnd, 9) | Out-Null  # SW_RESTORE
+[WinMover]::MoveWindow($hwnd, ${d.x}, ${d.y}, ${d.width}, ${d.height}, $true) | Out-Null
+Write-Output "moved"
+`;
+
+  try {
+    const result = ps(psScript);
+    return { status: result, hwnd, canvas_id: canvasId, rect: { x: d.x, y: d.y, w: d.width, h: d.height } };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// ---------- VDD XML config helpers ----------
+
+/**
+ * Read vdd_settings.xml and return a simple parsed object.
+ * We do minimal XML parsing without external deps (regex-based).
+ */
+function readVddXml() {
+  if (!existsSync(VDD_SETTINGS_XML)) return null;
+  const raw = readFileSync(VDD_SETTINGS_XML, 'utf8');
+  const countMatch = raw.match(/<count>(\d+)<\/count>/);
+  const count = countMatch ? parseInt(countMatch[1], 10) : 0;
+
+  const resolutions = [];
+  const resBlocks = raw.matchAll(/<resolution>([\s\S]*?)<\/resolution>/g);
+  for (const block of resBlocks) {
+    const wm = block[1].match(/<width>(\d+)<\/width>/);
+    const hm = block[1].match(/<height>(\d+)<\/height>/);
+    const rm = block[1].match(/<refresh_rate>(\d+)<\/refresh_rate>/);
+    if (wm && hm && rm) {
+      resolutions.push({ width: parseInt(wm[1], 10), height: parseInt(hm[1], 10), refresh_rate: parseInt(rm[1], 10) });
+    }
+  }
+  return { count, resolutions, raw };
+}
+
+/**
+ * Write vdd_settings.xml with updated count and optionally a new resolution entry.
+ */
+function writeVddXml(newCount, addResolution) {
+  let raw = readFileSync(VDD_SETTINGS_XML, 'utf8');
+
+  // Update monitor count
+  raw = raw.replace(/<count>\d+<\/count>/, `<count>${newCount}</count>`);
+
+  // Add resolution if requested and not already present
+  if (addResolution) {
+    const { width, height, hz } = addResolution;
+    const alreadyExists = raw.includes(`<width>${width}</width>`) &&
+      raw.includes(`<height>${height}</height>`) &&
+      raw.includes(`<refresh_rate>${hz}</refresh_rate>`);
+    if (!alreadyExists) {
+      const newResBlock = `        <resolution>\n            <width>${width}</width>\n            <height>${height}</height>\n            <refresh_rate>${hz}</refresh_rate>\n        </resolution>\n    `;
+      raw = raw.replace('</resolutions>', `${newResBlock}</resolutions>`);
+    }
+  }
+
+  writeFileSync(VDD_SETTINGS_XML, raw, 'utf8');
+}
+
+/**
+ * Restart the VDD device so it re-reads vdd_settings.xml.
+ * Requires admin elevation. Uses Start-Process -Verb RunAs if not elevated.
+ */
+function restartVddDevice() {
+  // Check if elevated
+  const isAdmin = (() => {
+    try {
+      const out = execFileSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-Command', '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'
+      ], { encoding: 'utf8', timeout: 5000 });
+      return out.trim().toLowerCase() === 'true';
+    } catch { return false; }
+  })();
+
+  if (isAdmin) {
+    // Direct restart
+    execFileSync('pnputil.exe', ['/restart-device', VDD_DEVICE_ID], { encoding: 'utf8', timeout: 15000 });
+  } else {
+    // Elevated sub-process (UAC prompt will appear on screen)
+    const psCmd = `Start-Process pnputil.exe -ArgumentList '/restart-device','${VDD_DEVICE_ID}' -Verb RunAs -Wait`;
+    execFileSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-Command', psCmd
+    ], { encoding: 'utf8', timeout: 20000 });
+  }
+}
+
+/**
+ * Poll [System.Windows.Forms.Screen]::AllScreens until count increases by 1,
+ * or timeout (ms). Returns true if new monitor appeared.
+ */
+function waitForMonitorCount(expectedCount, timeoutMs = 7000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const raw = execFileSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens.Count'
+      ], { encoding: 'utf8', timeout: 5000 });
+      const count = parseInt(raw.trim(), 10);
+      if (count >= expectedCount) return true;
+    } catch { /* ignore polling errors */ }
+    // Small sleep via a trivial PS sleep (we can't Thread.sleep in Node without deps)
+    try {
+      execFileSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-Command', 'Start-Sleep -Milliseconds 800'
+      ], { encoding: 'utf8', timeout: 3000 });
+    } catch { break; }
+  }
+  return false;
+}
+
+// ---------- VDD create ----------
+
+function createVirtualCanvas(width = 1920, height = 1080, hz = 60, label) {
+  const xmlExists = existsSync(VDD_SETTINGS_XML);
+
+  if (!xmlExists) {
+    // Fallback mock if driver not installed at all
+    const state = loadState();
+    const mockId = 100 + (state.virtual_canvases || []).length;
+    const mockCanvas = { id: mockId, width, height, hz, label: label || `loom-virtual-${mockId}`, status: 'mock', created: new Date().toISOString() };
+    state.virtual_canvases = [...(state.virtual_canvases || []), mockCanvas];
+    saveState(state);
+    return {
+      status: 'mock',
+      canvas_id: mockId,
+      message: 'VDD driver config not found. Canvas registered as mock. Install driver via C:\\Users\\isaac\\.loom\\canvas\\install\\install-vdd.ps1.',
+      config: { width, height, hz }
+    };
+  }
+
+  try {
+    const before = readVddXml();
+    const currentCount = before.count;
+    const newCount = currentCount + 1;
+    const newIndex = newCount; // 1-based virtual canvas index
+
+    // Get current screen count before restart
+    let screensBefore = 0;
+    try {
+      const raw = execFileSync('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens.Count'
+      ], { encoding: 'utf8', timeout: 5000 });
+      screensBefore = parseInt(raw.trim(), 10);
+    } catch { screensBefore = 0; }
+
+    // Update XML: increment count, add resolution if needed
+    writeVddXml(newCount, { width, height, hz });
+
+    // Restart device to apply config
+    let restartError = null;
+    try {
+      restartVddDevice();
+    } catch (e) {
+      restartError = e.message;
+    }
+
+    // Poll for new monitor
+    let appeared = false;
+    if (!restartError) {
+      appeared = waitForMonitorCount(screensBefore + 1);
+    }
+
+    // Get final display list
+    const displays = listDisplays();
+
+    // Update state.json
+    const state = loadState();
+    const canvasLabel = label || `loom-virtual-${newIndex - 1}`;
+    // Find the new display (rightmost/highest X that's virtual)
+    const newDisplay = displays.find(d => !d.isPrimary && d.x >= 3000) || displays[displays.length - 1];
+    const newEntry = {
+      index: newIndex,
+      label: canvasLabel,
+      width,
+      height,
+      hz,
+      x: newDisplay?.x ?? 3000 + (newIndex - 1) * 1920,
+      y: newDisplay?.y ?? 0,
+      device_name: newDisplay?.name ?? `\\\\.\\DISPLAY${20 + newIndex}`,
+      driver: 'MttVDD',
+      config: VDD_SETTINGS_XML,
+      added: new Date().toISOString(),
+      activated: appeared ? new Date().toISOString() : null
+    };
+    state.virtual_canvases = [...(state.virtual_canvases || []), newEntry];
+    saveState(state);
+
+    return {
+      status: appeared ? 'created' : (restartError ? 'config-updated-restart-failed' : 'config-updated-monitor-pending'),
+      canvas_id: newIndex,
+      label: canvasLabel,
+      config: { width, height, hz },
+      xml_count_before: currentCount,
+      xml_count_after: newCount,
+      screens_before: screensBefore,
+      screens_after: displays.length,
+      appeared,
+      restart_error: restartError || undefined,
+      displays,
+      note: appeared
+        ? `Virtual monitor ${canvasLabel} created and confirmed active.`
+        : restartError
+          ? `Config updated but device restart failed (likely needs admin): ${restartError}`
+          : `Config updated and device restarted. Monitor not yet confirmed — may need a moment or driver binding.`
+    };
+  } catch (e) {
+    return { error: e.message, stack: e.stack };
+  }
+}
+
+// ---------- VDD destroy ----------
+
+function destroyVirtualCanvas(canvasIndex) {
+  if (!existsSync(VDD_SETTINGS_XML)) {
+    return { error: 'VDD config not found' };
+  }
+  try {
+    const before = readVddXml();
+    const currentCount = before.count;
+    if (currentCount <= 0) {
+      return { error: 'No virtual monitors to destroy' };
+    }
+    const newCount = Math.max(0, currentCount - 1);
+    writeVddXml(newCount, null);
+
+    let restartError = null;
+    try {
+      restartVddDevice();
+    } catch (e) {
+      restartError = e.message;
+    }
+
+    // Update state.json
+    const state = loadState();
+    const removedCanvas = (state.virtual_canvases || []).find(c => c.index === canvasIndex);
+    state.virtual_canvases = (state.virtual_canvases || []).filter(c => c.index !== canvasIndex);
+    saveState(state);
+
+    return {
+      status: restartError ? 'config-updated-restart-failed' : 'destroyed',
+      canvas_index: canvasIndex,
+      removed_label: removedCanvas?.label,
+      xml_count_before: currentCount,
+      xml_count_after: newCount,
+      restart_error: restartError || undefined
+    };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// Load input-router
+import('./input-router.mjs').catch(() => {}); // side-effect: registers context store
+
+// ---------- MCP JSON-RPC over stdio ----------
+
+const tools = {
+  loom__canvas__list: {
+    description: 'List all display canvases (physical + virtual). Returns index, name, resolution, position, primary flag.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+    handler: () => {
+      const displays = listDisplays();
+      const state = loadState();
+      return {
+        displays,
+        active_canvas: state.active_canvas ?? 0,
+        virtual_canvases: state.virtual_canvases ?? [],
+        driver_installed: existsSync(VDD_SETTINGS_XML),
+        note: displays[0]?.error ? 'Display query failed' : `${displays.length} display(s) found`
+      };
+    }
+  },
+
+  loom__canvas__create: {
+    description: 'Create a virtual monitor canvas via VDD. Edits vdd_settings.xml, restarts the VDD device, polls for monitor appearance, and updates state.json.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        width: { type: 'number', default: 1920, description: 'Width in pixels' },
+        height: { type: 'number', default: 1080, description: 'Height in pixels' },
+        hz: { type: 'number', default: 60, description: 'Refresh rate in Hz' },
+        label: { type: 'string', description: 'Optional label for the canvas (e.g. "agent-workspace-1")' }
+      },
+      required: []
+    },
+    handler: ({ width = 1920, height = 1080, hz = 60, label } = {}) => createVirtualCanvas(width, height, hz, label)
+  },
+
+  loom__canvas__destroy: {
+    description: 'Destroy a virtual canvas by index. Decrements VDD monitor count in vdd_settings.xml, restarts the device, and removes the entry from state.json.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canvas_index: { type: 'number', description: 'Virtual canvas index to remove (as stored in state.json virtual_canvases[].index)' }
+      },
+      required: ['canvas_index']
+    },
+    handler: ({ canvas_index }) => destroyVirtualCanvas(canvas_index)
+  },
+
+  loom__canvas__attach: {
+    description: 'Move a window (by HWND integer) onto a specific canvas display. Works on physical displays now; on virtual displays after VDD install.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        hwnd: { type: 'number', description: 'Window handle (HWND) as integer' },
+        canvas_id: { type: 'number', description: 'Display index (0=left monitor, 1=right monitor, 2+=virtual)' }
+      },
+      required: ['hwnd', 'canvas_id']
+    },
+    handler: ({ hwnd, canvas_id }) => attachWindow(hwnd, canvas_id)
+  },
+
+  loom__canvas__screenshot: {
+    description: 'Capture a screenshot of one display canvas by index. Saves to .loom/canvas/screenshots/ and returns the file path.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canvas_id: { type: 'number', description: 'Display index' },
+        out_path: { type: 'string', description: 'Optional output path override' }
+      },
+      required: ['canvas_id']
+    },
+    handler: ({ canvas_id, out_path }) => screenshotCanvas(canvas_id, out_path)
+  },
+
+  loom__canvas__list_windows_on: {
+    description: 'List all visible top-level windows whose center falls within a canvas display rectangle.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canvas_id: { type: 'number', description: 'Display index' }
+      },
+      required: ['canvas_id']
+    },
+    handler: ({ canvas_id }) => listWindowsOn(canvas_id)
+  },
+
+  loom__canvas__spectate_url: {
+    description: 'Return VNC/RDP spectate URL for a canvas, or setup instructions if not configured.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        canvas_id: { type: 'number', description: 'Display index' }
+      },
+      required: ['canvas_id']
+    },
+    handler: ({ canvas_id }) => ({
+      status: 'not-configured',
+      canvas_id,
+      message: 'Spectate not yet configured. To enable: install TightVNC or TigerVNC scoped to display index ' + canvas_id + ', then expose the port (localhost only or Tailscale). Update state.json with { "spectate_urls": { "' + canvas_id + '": "vnc://localhost:59' + (100 + canvas_id) + '" } }.',
+      setup_options: ['TightVNC (per-monitor mode)', 'TigerVNC', 'Sunshine + Moonlight (low-latency game streaming over LAN)']
+    })
+  },
+
+  loom__input__send_click: {
+    description: 'Send a left mouse click (WM_LBUTTONDOWN + WM_LBUTTONUP) to a specific window HWND at window-relative coordinates. The system cursor does NOT move. Works without focusing the window.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'Agent identifier for input context routing' },
+        hwnd: { type: 'number', description: 'Target window HWND' },
+        x: { type: 'number', description: 'Window-relative X coordinate' },
+        y: { type: 'number', description: 'Window-relative Y coordinate' }
+      },
+      required: ['hwnd', 'x', 'y']
+    },
+    handler: async ({ agent_id, hwnd, x, y }) => {
+      const { sendClick } = await import('./input-router.mjs');
+      return sendClick(hwnd, x, y, agent_id);
+    }
+  },
+
+  loom__input__send_key: {
+    description: 'Send WM_KEYDOWN + WM_KEYUP to a specific HWND without stealing focus. Key is a virtual-key code (e.g., 0x0D for Enter, 0x08 for Backspace) or a named key string.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string' },
+        hwnd: { type: 'number', description: 'Target window HWND' },
+        key: { type: 'string', description: 'Virtual key name (Enter, Backspace, Tab, F5, etc.) or hex code (0x0D)' }
+      },
+      required: ['hwnd', 'key']
+    },
+    handler: async ({ agent_id, hwnd, key }) => {
+      const { sendKey } = await import('./input-router.mjs');
+      return sendKey(hwnd, key, agent_id);
+    }
+  },
+
+  loom__input__type: {
+    description: 'Send WM_CHAR messages for each character in text to a specific HWND. Text lands in the target without focus grab or cursor movement. Note: some modern apps (UWP, Electron) may require fallback to SendInput with AttachThreadInput.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string' },
+        hwnd: { type: 'number', description: 'Target window HWND' },
+        text: { type: 'string', description: 'Text to type into the window' }
+      },
+      required: ['hwnd', 'text']
+    },
+    handler: async ({ agent_id, hwnd, text }) => {
+      const { sendText } = await import('./input-router.mjs');
+      return sendText(hwnd, text, agent_id);
+    }
+  }
+};
+
+// ---------- MCP stdio transport (minimal JSON-RPC 2.0) ----------
+
+let buffer = '';
+
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split('\n');
+  buffer = lines.pop();
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    handleMessage(trimmed);
+  }
+});
+
+function send(obj) {
+  process.stdout.write(JSON.stringify(obj) + '\n');
+}
+
+async function handleMessage(raw) {
+  let msg;
+  try { msg = JSON.parse(raw); } catch { return; }
+
+  const { id, method, params } = msg;
+
+  if (method === 'initialize') {
+    return send({
+      jsonrpc: '2.0', id,
+      result: {
+        protocolVersion: '2024-11-05',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'loom-canvas', version: '0.1.0' }
+      }
+    });
+  }
+
+  if (method === 'tools/list') {
+    const toolList = Object.entries(tools).map(([name, t]) => ({
+      name,
+      description: t.description,
+      inputSchema: t.inputSchema
+    }));
+    return send({ jsonrpc: '2.0', id, result: { tools: toolList } });
+  }
+
+  if (method === 'tools/call') {
+    const { name, arguments: args } = params;
+    const tool = tools[name];
+    if (!tool) {
+      return send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Tool not found: ${name}` } });
+    }
+    try {
+      const result = await tool.handler(args || {});
+      return send({
+        jsonrpc: '2.0', id,
+        result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+      });
+    } catch (e) {
+      return send({
+        jsonrpc: '2.0', id,
+        result: { content: [{ type: 'text', text: JSON.stringify({ error: e.message }) }] }
+      });
+    }
+  }
+
+  if (method === 'notifications/initialized') return; // no response needed
+
+  send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } });
+}
+
+process.on('uncaughtException', (e) => {
+  process.stderr.write('[loom-canvas] uncaught: ' + e.message + '\n');
+});
+
+process.stderr.write('[loom-canvas] MCP server started (phase 1 scaffold)\n');

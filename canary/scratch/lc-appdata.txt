@@ -1,0 +1,4 @@
+APPDATA: C:\Users\LoomCanary\AppData\Roaming
+Anthropic dir NOT FOUND
+HOME: 
+USERPROFILE: C:\Users\LoomCanary

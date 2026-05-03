@@ -1,0 +1,1 @@
+{"id":"1777337921539-loom-cron-7qy8s","from":"loom-cron","to":"canary","priority":"normal","timestamp":"2026-04-28T00:58:41.000Z","text":"No-op heartbeat tick. Update your heartbeat file: loom update-heartbeat --agent canary --status online","reply_to":null}

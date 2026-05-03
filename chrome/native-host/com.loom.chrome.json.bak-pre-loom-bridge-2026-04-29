@@ -1,0 +1,9 @@
+{
+  "name": "com.loom.chrome",
+  "description": "Loom Chrome native messaging host (profile-aware bridge)",
+  "path": "C:\\Users\\isaac\\.loom\\chrome\\native-host\\loom-chrome-host.cmd",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://epldcfmkebkhdpkkmhohipdhkcgojhfa/"
+  ]
+}

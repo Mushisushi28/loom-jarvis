@@ -1,0 +1,10 @@
+{
+    "pid":  143440,
+    "template":  "agent",
+    "agent":  "canary",
+    "exitCode":  0,
+    "instance":  "default",
+    "phase":  "launching",
+    "note":  "",
+    "updatedAt":  "2026-04-25T05:31:30.6842883-06:00"
+}

@@ -1,0 +1,562 @@
+// loom-profile-init.js
+// Runs as the FIRST module in the Loom Chrome service worker.
+// Generates a stable per-profile UUID (once, persisted to chrome.storage.local).
+// Sends the UUID to the native messaging host on every connect so the MCP server
+// can map this Chrome profile to its named pipe: \\.\pipe\loom-chrome-<uuid>.
+//
+// The UUID is also exposed as globalThis.LOOM_PROFILE_SLUG for other SW modules.
+
+(async function loomProfileInit() {
+  const STORAGE_KEY = "loom_profile_uuid";
+  const NATIVE_HOST = "com.loom.chrome";
+
+  let profileUuid;
+
+  try {
+    const stored = await chrome.storage.local.get(STORAGE_KEY);
+    if (stored[STORAGE_KEY]) {
+      profileUuid = stored[STORAGE_KEY];
+    } else {
+      // Generate a new UUID for this Chrome profile
+      profileUuid = crypto.randomUUID();
+      await chrome.storage.local.set({ [STORAGE_KEY]: profileUuid });
+      console.log("[loom-profile-init] Generated new profile UUID:", profileUuid);
+    }
+  } catch (e) {
+    // Fallback: use "default" so the MCP server always has something to connect to
+    console.warn("[loom-profile-init] storage error, using slug 'default':", e);
+    profileUuid = "default";
+  }
+
+  // Expose for other service worker modules
+  globalThis.LOOM_PROFILE_SLUG = profileUuid;
+
+  // ---- Debugger attach/detach tracking ----
+  const debugAttached = new Set();
+
+  async function ensureDebuggerAttached(tabId) {
+    if (debugAttached.has(tabId)) return;
+    await new Promise((resolve, reject) => {
+      chrome.debugger.attach({ tabId }, "1.3", () => {
+        if (chrome.runtime.lastError) {
+          const msg = chrome.runtime.lastError.message || "";
+          if (msg.includes("already attached")) {
+            debugAttached.add(tabId);
+            resolve();
+            return;
+          }
+          reject(new Error(msg));
+          return;
+        }
+        debugAttached.add(tabId);
+        resolve();
+      });
+    });
+  }
+
+  chrome.tabs.onRemoved.addListener((tabId) => { debugAttached.delete(tabId); });
+  chrome.debugger.onDetach.addListener((src) => { if (src && src.tabId) debugAttached.delete(src.tabId); });
+
+  // ---- Modifier key bitmask (CDP Input spec) ----
+  // Alt=1, Ctrl=2, Meta/Cmd=4, Shift=8
+  function parseModifiers(keyStr) {
+    // Accept: "ctrl+shift+k", "ctrl+a", "Enter", "Tab", etc.
+    const parts = keyStr.toLowerCase().split("+");
+    const key = parts[parts.length - 1]; // last segment is the actual key
+    let modifiers = 0;
+    for (const p of parts.slice(0, -1)) {
+      if (p === "alt") modifiers |= 1;
+      if (p === "ctrl" || p === "control") modifiers |= 2;
+      if (p === "meta" || p === "cmd" || p === "win") modifiers |= 4;
+      if (p === "shift") modifiers |= 8;
+    }
+    // Normalise common key names to CDP key names
+    const keyMap = {
+      "enter": "Return",
+      "return": "Return",
+      "tab": "Tab",
+      "esc": "Escape",
+      "escape": "Escape",
+      "backspace": "Backspace",
+      "delete": "Delete",
+      "del": "Delete",
+      "arrowup": "ArrowUp",
+      "arrowdown": "ArrowDown",
+      "arrowleft": "ArrowLeft",
+      "arrowright": "ArrowRight",
+      "up": "ArrowUp",
+      "down": "ArrowDown",
+      "left": "ArrowLeft",
+      "right": "ArrowRight",
+      "home": "Home",
+      "end": "End",
+      "pageup": "PageUp",
+      "pagedown": "PageDown",
+      "space": " ",
+      "f1": "F1", "f2": "F2", "f3": "F3", "f4": "F4",
+      "f5": "F5", "f6": "F6", "f7": "F7", "f8": "F8",
+      "f9": "F9", "f10": "F10", "f11": "F11", "f12": "F12",
+    };
+    const normalised = keyMap[key] || (key.length === 1 ? key : key.charAt(0).toUpperCase() + key.slice(1));
+    return { key: normalised, modifiers };
+  }
+
+  // ---- Tool dispatcher: handles tool_request messages from MCP via bridge ----
+  async function dispatchTool(tool, args) {
+    switch (tool) {
+      case "list_tabs": {
+        const tabs = await chrome.tabs.query({});
+        return tabs.map(t => ({
+          id: t.id,
+          windowId: t.windowId,
+          url: t.url,
+          title: t.title,
+          active: t.active,
+        }));
+      }
+      case "new_tab": {
+        const createProps = {};
+        if (args.url) createProps.url = args.url;
+        if (typeof args.windowId === "number") createProps.windowId = args.windowId;
+        if (typeof args.active === "boolean") createProps.active = args.active;
+        const tab = await chrome.tabs.create(createProps);
+        return { id: tab.id, windowId: tab.windowId, url: tab.url };
+      }
+      case "close_tab": {
+        await chrome.tabs.remove(args.tabId);
+        return { success: true };
+      }
+      case "switch_tab": {
+        const tab = await chrome.tabs.get(args.tabId);
+        await chrome.tabs.update(args.tabId, { active: true });
+        if (tab.windowId) await chrome.windows.update(tab.windowId, { focused: true });
+        return { success: true };
+      }
+      case "navigate": {
+        const tabId = args.tabId;
+        if (args.url === "back") {
+          await chrome.tabs.goBack(tabId);
+        } else if (args.url === "forward") {
+          await chrome.tabs.goForward(tabId);
+        } else {
+          await chrome.tabs.update(tabId, { url: args.url });
+        }
+        return { success: true };
+      }
+      case "screenshot": {
+        const fmt = args.format === "jpeg" ? "jpeg" : "png";
+        // captureVisibleTab needs the tab to be active in its window
+        const tab = await chrome.tabs.get(args.tabId);
+        await chrome.tabs.update(args.tabId, { active: true });
+        const data = await chrome.tabs.captureVisibleTab(tab.windowId, { format: fmt, quality: 90 });
+        const b64 = data.replace(/^data:[^;]+;base64,/, "");
+        return { data: b64, mimeType: fmt === "jpeg" ? "image/jpeg" : "image/png" };
+      }
+      case "get_page_text": {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: args.tabId },
+          func: () => document.body ? document.body.innerText : "",
+        });
+        return { text: (results && results[0] && results[0].result) || "" };
+      }
+      case "javascript_exec": {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: args.tabId },
+          func: (code) => {
+            try { return eval(code); } catch(e) { return { __error: e.message }; }
+          },
+          args: [args.text],
+        });
+        return { result: (results && results[0] && results[0].result) };
+      }
+
+      // ---- click: use chrome.debugger Input.dispatchMouseEvent for real CDP events ----
+      case "click": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const [x, y] = args.coordinate || [0, 0];
+        const btn = args.button || "left";
+        const clicks = args.clicks || 1;
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" });
+        for (let i = 0; i < clicks; i++) {
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mousePressed", x, y, button: btn, clickCount: i + 1,
+          });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mouseReleased", x, y, button: btn, clickCount: i + 1,
+          });
+        }
+        if (btn === "right") {
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mousePressed", x, y, button: "right", clickCount: 1,
+          });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mouseReleased", x, y, button: "right", clickCount: 1,
+          });
+        }
+        return { success: true, clicked: [x, y], button: btn, clicks };
+      }
+
+      // ---- double_click: convenience (2 rapid clicks) ----
+      case "double_click": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const [x, y] = args.coordinate || [0, 0];
+        for (let i = 1; i <= 2; i++) {
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mousePressed", x, y, button: "left", clickCount: i,
+          });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mouseReleased", x, y, button: "left", clickCount: i,
+          });
+        }
+        return { success: true, double_clicked: [x, y] };
+      }
+
+      // ---- triple_click: select a line/word in an input ----
+      case "triple_click": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const [x, y] = args.coordinate || [0, 0];
+        for (let i = 1; i <= 3; i++) {
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mousePressed", x, y, button: "left", clickCount: i,
+          });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", {
+            type: "mouseReleased", x, y, button: "left", clickCount: i,
+          });
+        }
+        return { success: true, triple_clicked: [x, y] };
+      }
+
+      // ---- type: use Input.insertText for fast bulk text entry ----
+      case "type": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const text = args.text || "";
+        // insertText sends the whole string at once — much faster than char-by-char
+        await chrome.debugger.sendCommand({ tabId }, "Input.insertText", { text });
+        return { success: true, typed: text.length };
+      }
+
+      // ---- key_press: supports modifiers via "ctrl+a", "ctrl+shift+k", etc. ----
+      case "key_press": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const keyStr = args.key || args.text || "Return";
+        const { key, modifiers } = parseModifiers(keyStr);
+
+        // Build windowsVirtualKeyCode for common keys so CDP can dispatch OS-level shortcuts
+        const vkMap = {
+          "Return": 13, "Tab": 9, "Escape": 27, "Backspace": 8, "Delete": 46,
+          "ArrowUp": 38, "ArrowDown": 40, "ArrowLeft": 37, "ArrowRight": 39,
+          "Home": 36, "End": 35, "PageUp": 33, "PageDown": 34,
+          " ": 32, "F1": 112, "F2": 113, "F3": 114, "F4": 115,
+          "F5": 116, "F6": 117, "F7": 118, "F8": 119, "F9": 120, "F10": 121, "F11": 122, "F12": 123,
+          // alpha: A=65..Z=90
+        };
+        let windowsVirtualKeyCode = vkMap[key];
+        if (!windowsVirtualKeyCode && key.length === 1) {
+          windowsVirtualKeyCode = key.toUpperCase().charCodeAt(0);
+        }
+
+        const evt = { type: "keyDown", key, modifiers };
+        if (windowsVirtualKeyCode) evt.windowsVirtualKeyCode = windowsVirtualKeyCode;
+        if (windowsVirtualKeyCode) evt.nativeVirtualKeyCode = windowsVirtualKeyCode;
+        // For printable single chars, include text so browser sees the character
+        if (key.length === 1 && modifiers === 0) evt.text = key;
+
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", evt);
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+          ...evt,
+          type: "keyUp",
+          text: undefined,
+        });
+        return { success: true, key, modifiers };
+      }
+
+      // ---- select_all: selects all text in the focused element ----
+      case "select_all": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        // Ctrl+A via CDP
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+          type: "keyDown", key: "a", modifiers: 2, windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65,
+        });
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+          type: "keyUp", key: "a", modifiers: 2, windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65,
+        });
+        return { success: true };
+      }
+
+      // ---- fill: clear + type, handles React-controlled inputs ----
+      case "fill": {
+        const tabId = args.tabId;
+        const value = args.value || "";
+        const shouldClear = args.clear !== false; // default true
+
+        // Step 1: click the element to focus it (coordinate or center of find_element result)
+        let coords = args.coordinate;
+        if (!coords && typeof args.ref === "string") {
+          // future: ref-based find; for now require coordinate
+          coords = null;
+        }
+        if (coords) {
+          await ensureDebuggerAttached(tabId);
+          const [x, y] = coords;
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+        }
+
+        // Step 2: select all existing text and delete it
+        if (shouldClear) {
+          await ensureDebuggerAttached(tabId);
+          // ctrl+a
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+            type: "keyDown", key: "a", modifiers: 2, windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65,
+          });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+            type: "keyUp", key: "a", modifiers: 2, windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65,
+          });
+          // Backspace to delete selection
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+            type: "keyDown", key: "Backspace", windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8,
+          });
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchKeyEvent", {
+            type: "keyUp", key: "Backspace", windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8,
+          });
+
+          // Also try the React-native-setter approach via scripting as backup
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            func: () => {
+              const el = document.activeElement;
+              if (!el) return;
+              // React-controlled inputs: use native value setter to bypass React's synthetic events
+              const inputProto = window.HTMLInputElement ? Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value") : null;
+              const textProto = window.HTMLTextAreaElement ? Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value") : null;
+              const proto = (el.tagName === "INPUT" ? inputProto : el.tagName === "TEXTAREA" ? textProto : null);
+              if (proto && proto.set) {
+                proto.set.call(el, "");
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+                el.dispatchEvent(new Event("change", { bubbles: true }));
+              } else if (el.isContentEditable) {
+                el.textContent = "";
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+            },
+          });
+        }
+
+        // Step 3: type the new value via Input.insertText
+        await ensureDebuggerAttached(tabId);
+        if (value) {
+          await chrome.debugger.sendCommand({ tabId }, "Input.insertText", { text: value });
+          // Fire input/change events so React sees the update
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            func: (v) => {
+              const el = document.activeElement;
+              if (!el) return;
+              const inputProto = window.HTMLInputElement ? Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value") : null;
+              const textProto = window.HTMLTextAreaElement ? Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value") : null;
+              const proto = (el.tagName === "INPUT" ? inputProto : el.tagName === "TEXTAREA" ? textProto : null);
+              if (proto && proto.set) {
+                proto.set.call(el, v);
+              }
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+              el.dispatchEvent(new Event("change", { bubbles: true }));
+            },
+            args: [value],
+          });
+        }
+
+        return { success: true, filled: value };
+      }
+
+      case "scroll": {
+        const dx = args.dx || 0;
+        const dy = args.dy || 0;
+        await chrome.scripting.executeScript({
+          target: { tabId: args.tabId },
+          func: (dx, dy) => window.scrollBy(dx, dy),
+          args: [dx, dy],
+        });
+        return { success: true };
+      }
+
+      // ---- find_element: improved to skip off-screen + iframe elements ----
+      case "find_element": {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: args.tabId },
+          func: (query) => {
+            const q = query.toLowerCase();
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+
+            function isVisible(el) {
+              // Skip hidden elements
+              const style = window.getComputedStyle(el);
+              if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+              // Skip elements with zero size
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 || r.height === 0) return false;
+              // Skip elements entirely off viewport
+              if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return false;
+              // Skip elements inside iframes (they report iframe-local rects, not page rects)
+              // Check if element's root is the main document
+              if (el.ownerDocument !== document) return false;
+              return true;
+            }
+
+            const candidates = Array.from(document.querySelectorAll(
+              'a,button,input,select,textarea,[role="button"],[role="link"],[role="menuitem"],[role="option"],[role="checkbox"],[role="radio"],[role="tab"],[tabindex]'
+            ));
+
+            let best = null, bestScore = -1;
+            for (const el of candidates) {
+              if (!isVisible(el)) continue;
+              const text = (el.textContent || el.value || "").trim().toLowerCase();
+              const label = (el.getAttribute("aria-label") || "").toLowerCase();
+              const placeholder = (el.getAttribute("placeholder") || "").toLowerCase();
+              const title = (el.getAttribute("title") || "").toLowerCase();
+              const name = (el.getAttribute("name") || "").toLowerCase();
+              const id = (el.getAttribute("id") || "").toLowerCase();
+              const combined = [text, label, placeholder, title, name, id].join(" ");
+              let score = 0;
+              // Exact full match scores highest
+              if (text === q || label === q || placeholder === q) score += 30;
+              // Contains full query
+              if (combined.includes(q)) score += 10;
+              // Word-by-word partial
+              for (const word of q.split(/\s+/).filter(Boolean)) {
+                if (combined.includes(word)) score += 5;
+              }
+              // Prefer interactive elements
+              const tag = el.tagName.toLowerCase();
+              if (tag === "button" || tag === "input" || tag === "textarea" || tag === "select") score += 3;
+              if (tag === "a") score += 1;
+
+              if (score > bestScore) { bestScore = score; best = el; }
+            }
+
+            if (!best || bestScore <= 0) return null;
+            const r = best.getBoundingClientRect();
+            // Center uses viewport-relative coords (what CDP Input expects)
+            return {
+              rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+              center: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)],
+              tag: best.tagName.toLowerCase(),
+              text: (best.textContent || best.value || "").trim().slice(0, 100),
+              score: bestScore,
+            };
+          },
+          args: [args.query],
+        });
+        return (results && results[0] && results[0].result) || null;
+      }
+
+      // ---- hover: move mouse to coordinate without clicking ----
+      case "hover": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const [x, y] = args.coordinate || [0, 0];
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" });
+        return { success: true, hovered: [x, y] };
+      }
+
+      // ---- left_click_drag: drag from start to end ----
+      case "left_click_drag": {
+        const tabId = args.tabId;
+        await ensureDebuggerAttached(tabId);
+        const [sx, sy] = args.start_coordinate || [0, 0];
+        const [ex, ey] = args.coordinate || [0, 0];
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseMoved", x: sx, y: sy, button: "none" });
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mousePressed", x: sx, y: sy, button: "left", clickCount: 1 });
+        // Interpolate a few intermediate points for smoother drag
+        const steps = 5;
+        for (let i = 1; i <= steps; i++) {
+          const ix = Math.round(sx + (ex - sx) * i / steps);
+          const iy = Math.round(sy + (ey - sy) * i / steps);
+          await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseMoved", x: ix, y: iy, button: "left" });
+        }
+        await chrome.debugger.sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseReleased", x: ex, y: ey, button: "left", clickCount: 1 });
+        return { success: true, dragged: { from: [sx, sy], to: [ex, ey] } };
+      }
+
+      default:
+        throw new Error("Unknown tool: " + tool);
+    }
+  }
+
+  function connectNativeHost() {
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    try {
+      const port = chrome.runtime.connectNative(NATIVE_HOST);
+      nativePort = port;
+      reconnectDelay = 2000; // reset on successful connect
+
+      // Send hello immediately — bridge uses this to resolve the profile slug
+      port.postMessage({ type: "hello", profile_hint: profileUuid });
+      console.debug("[loom-profile-init] connected to native host, sent hello profile_hint=" + profileUuid);
+
+      // Handle tool_request messages from MCP server (routed through bridge)
+      port.onMessage.addListener(async (msg) => {
+        if (!msg || msg.type !== "tool_request") return;
+        const { id, tool, args } = msg;
+        try {
+          const result = await dispatchTool(tool, args || {});
+          port.postMessage({ type: "tool_response", id, result });
+        } catch (e) {
+          port.postMessage({ type: "tool_response", id, error: { message: e.message || String(e) } });
+        }
+      });
+
+      port.onDisconnect.addListener(() => {
+        nativePort = null;
+        const err = chrome.runtime.lastError;
+        if (err) {
+          console.debug("[loom-profile-init] native host disconnected:", err.message);
+        }
+        // Reconnect with backoff
+        reconnectTimer = setTimeout(() => {
+          connectNativeHost();
+        }, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
+      });
+    } catch (e) {
+      console.debug("[loom-profile-init] connectNative skipped:", e.message);
+      // Retry later
+      reconnectTimer = setTimeout(() => {
+        connectNativeHost();
+      }, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
+    }
+  }
+
+  // Attempt to connect to native host and send profile slug.
+  // Bridge expects: { type: "hello", profile_hint: <slug> }
+  // Keeps the port open; reconnects with backoff on disconnect.
+  let nativePort = null;
+  let reconnectTimer = null;
+  let reconnectDelay = 2000;
+  const MAX_RECONNECT_DELAY = 30000;
+
+  connectNativeHost();
+
+  // Listen for messages from the extension popup/sidepanel requesting the slug
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "LOOM_GET_PROFILE_SLUG") {
+      sendResponse({ profileSlug: profileUuid });
+      return true;
+    }
+    // Handle custom provider updates from loom-providers.html
+    if (msg && msg.type === "LOOM_PROVIDERS_UPDATED") {
+      console.log("[loom-profile-init] custom providers updated:", JSON.stringify(msg.state).slice(0, 200));
+      // Future: apply routing override here
+      sendResponse({ ok: true });
+      return true;
+    }
+  });
+})();

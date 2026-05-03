@@ -1,0 +1,109 @@
+﻿{
+    "name":  "loom-canvas",
+    "version":  "0.1.0",
+    "description":  "Loom virtual-monitor layer â€” gives JARVIS dedicated display surfaces and per-agent isolated input routing without touching Isaac\u0027s physical screen.",
+    "subsystem":  "canvas",
+    "status":  "phase1",
+    "spec":  "C:/Users/isaac/.claude/projects/C--Users-isaac/memory/spec_loom_canvas_2026-04-28.md",
+    "tool_prefix":  "loom__canvas__",
+    "phase":  "1-driver-installed",
+    "license":  "MIT (planned)",
+    "brand":  "loom",
+    "created":  "2026-04-29",
+    "requires_isaac_action":  [
+                                  "install-vdd: run C:/Users/isaac/.loom/canvas/install/install-vdd.ps1 as Administrator, then reboot"
+                              ],
+    "driver_status":  "installed",
+    "driver_variant":  "VirtualDrivers/Virtual-Display-Driver (IDD, SignPath-signed)",
+    "driver_config_path":  "C:/VirtualDisplayDriver/vdd_settings.xml",
+    "driver_config_path_legacy":  "C:/IddSampleDriver/option.txt",
+    "state_file":  "C:/Users/isaac/.loom/canvas/state.json",
+    "tools":  [
+                  {
+                      "name":  "loom__canvas__list",
+                      "description":  "List all display canvases (physical + virtual)",
+                      "status":  "works-now",
+                      "win32":  "Get-PnpDevice -Class Display + EnumDisplayMonitors",
+                      "mock_safe":  true
+                  },
+                  {
+                      "name":  "loom__canvas__create",
+                      "description":  "Create a virtual monitor canvas via VDD (edits vdd_settings.xml, restarts device, polls for monitor)",
+                      "status":  "works-now",
+                      "win32":  "reads/writes C:/VirtualDisplayDriver/vdd_settings.xml + pnputil /restart-device ROOT\\MTTVDD\\0000",
+                      "mock_safe":  true,
+                      "requires_driver":  true,
+                      "runtime_create":  true
+                  },
+                  {
+                      "name":  "loom__canvas__attach",
+                      "description":  "Move a window (HWND) onto a specific canvas using MoveWindow Win32 API",
+                      "status":  "works-now",
+                      "win32":  "User32::MoveWindow via PowerShell PInvoke",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__screenshot",
+                      "description":  "Capture screenshot scoped to one display by index",
+                      "status":  "works-now",
+                      "win32":  "nircmd savescreenshotfull or PowerShell [System.Windows.Forms.Screen]::AllScreens",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__list_windows_on",
+                      "description":  "Enumerate top-level windows whose center falls within a canvas display rectangle",
+                      "status":  "works-now",
+                      "win32":  "EnumWindows + MonitorFromWindow via PowerShell",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__spectate_url",
+                      "description":  "Return VNC/RDP spectate URL for a canvas, or setup instructions if not configured",
+                      "status":  "stub",
+                      "win32":  "none",
+                      "mock_safe":  true
+                  },
+                  {
+                      "name":  "loom__canvas__destroy",
+                      "description":  "Tear down a virtual canvas (decrements VDD count, restarts device, updates state.json)",
+                      "status":  "works-now",
+                      "win32":  "edits C:/VirtualDisplayDriver/vdd_settings.xml + pnputil /restart-device ROOT\\MTTVDD\\0000",
+                      "mock_safe":  false,
+                      "requires_driver":  true
+                  },
+                  {
+                      "name":  "loom__input__send_click",
+                      "description":  "Send WM_LBUTTONDOWN/UP to a specific HWND without moving the system cursor",
+                      "status":  "works-now",
+                      "win32":  "User32::PostMessage WM_LBUTTONDOWN + WM_LBUTTONUP",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__input__send_key",
+                      "description":  "Send WM_KEYDOWN/UP to a specific HWND without stealing focus",
+                      "status":  "works-now",
+                      "win32":  "User32::PostMessage WM_KEYDOWN + WM_KEYUP",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__input__type",
+                      "description":  "Send WM_CHAR series to a specific HWND for text input without focus grab",
+                      "status":  "works-now",
+                      "win32":  "User32::PostMessage WM_CHAR",
+                      "mock_safe":  false
+                  },
+                  {
+                      "name":  "loom__canvas__open_chrome_on",
+                      "description":  "Open Chrome on a specific canvas with correct --window-position flags",
+                      "status":  "stub",
+                      "win32":  "shell exec Chrome with computed --window-position=X,Y --start-maximized",
+                      "mock_safe":  true
+                  }
+              ],
+    "healthcheck":  {
+                        "type":  "file-probe",
+                        "path":  "C:/Users/isaac/.loom/canvas/mcp-server/index.mjs"
+                    },
+    "driver_version":  "25.7.23",
+    "driver_installed_at":  "2026-04-30T15:34:18Z"
+}

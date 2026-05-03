@@ -1,0 +1,148 @@
+/**
+ * loom-agents / mcp-server
+ *
+ * Exposes loom__agents__* tools to Claude Code sessions.
+ *
+ * Tools:
+ *   loom__agents__spawn   — spawn a new agent from a persona
+ *   loom__agents__list    — list running agents (optionally filtered by status)
+ *   loom__agents__send    — send text input to an agent's stdin
+ *   loom__agents__kill    — terminate an agent
+ *   loom__agents__attach  — attach the TUI to a running agent
+ *
+ * Phase 2 deliverable — tool definitions only, no real logic yet.
+ * See spec: C:\Users\isaac\.claude\projects\C--Users-isaac\memory\spec_loom_agents_2026-04-29.md
+ *
+ * TODO Phase 2: wire spawn/list/kill to agent-host + registry
+ * TODO Phase 3: wire attach to multiplexer TUI
+ */
+
+// TODO Phase 2: npm install @anthropic-ai/sdk or use MCP SDK
+// import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+// import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+
+const NOT_IMPLEMENTED = { type: 'text', text: 'not implemented' };
+
+/** Tool definitions — shapes are correct; handlers return stub responses. */
+const TOOLS = [
+  {
+    name: 'loom__agents__spawn',
+    description: 'Spawn a new loom agent from a named persona in a working directory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        persona: { type: 'string', description: 'Persona name (e.g. "demo-builder")' },
+        cwd: { type: 'string', description: 'Working directory for the agent. Omit to use persona default.' },
+        jobId: { type: 'string', description: 'Optional job UUID to attach on spawn' }
+      },
+      required: ['persona']
+    },
+    handler: async (input) => {
+      // TODO Phase 2:
+      //   1. Load persona JSON from .loom/agents/personas/<name>.json
+      //   2. Resolve cwd (substitute {jobId} in workingDirTemplate)
+      //   3. Call agent-host start(persona, cwd)
+      //   4. Register in registry
+      //   5. Return { agentId, pid, controlSocket }
+      console.log('[loom__agents__spawn] stub called with', input);
+      return NOT_IMPLEMENTED;
+    }
+  },
+  {
+    name: 'loom__agents__list',
+    description: 'List all running (or recently exited) loom agents.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['starting', 'idle', 'working', 'exited', 'error'],
+          description: 'Filter by status. Omit to list all.'
+        }
+      }
+    },
+    handler: async (input) => {
+      // TODO Phase 2:
+      //   1. Call registry.list(input.status)
+      //   2. Return formatted table
+      console.log('[loom__agents__list] stub called with', input);
+      return NOT_IMPLEMENTED;
+    }
+  },
+  {
+    name: 'loom__agents__send',
+    description: 'Send text input to a running agent\'s stdin (as if typed in the terminal).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: { type: 'string', description: 'Target agent UUID' },
+        text: { type: 'string', description: 'Text to send' }
+      },
+      required: ['agentId', 'text']
+    },
+    handler: async (input) => {
+      // TODO Phase 2:
+      //   1. Look up controlSocket from registry
+      //   2. Open socket, send { type: "input", data: input.text }
+      //   3. Close socket
+      console.log('[loom__agents__send] stub called with', input);
+      return NOT_IMPLEMENTED;
+    }
+  },
+  {
+    name: 'loom__agents__kill',
+    description: 'Terminate a running agent.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: { type: 'string', description: 'Agent UUID to terminate' },
+        signal: { type: 'string', default: 'SIGTERM', description: 'Signal to send (SIGTERM or SIGKILL)' }
+      },
+      required: ['agentId']
+    },
+    handler: async (input) => {
+      // TODO Phase 2:
+      //   1. Look up entry in registry
+      //   2. Send kill signal to pty pid
+      //   3. Update registry status to "exited"
+      console.log('[loom__agents__kill] stub called with', input);
+      return NOT_IMPLEMENTED;
+    }
+  },
+  {
+    name: 'loom__agents__attach',
+    description: 'Open the multiplexer TUI and attach to a specific agent pane.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: { type: 'string', description: 'Agent to focus on open. Omit to show all panes.' }
+      }
+    },
+    handler: async (input) => {
+      // TODO Phase 3:
+      //   1. Launch multiplexer TUI (new terminal window or inline)
+      //   2. Focus pane for agentId if provided
+      console.log('[loom__agents__attach] stub called with', input);
+      return NOT_IMPLEMENTED;
+    }
+  }
+];
+
+/**
+ * Main entry — start the MCP server over stdio.
+ *
+ * TODO Phase 2: replace stub loop with real MCP SDK server setup.
+ */
+async function main() {
+  console.error('[loom-agents mcp-server] stub server — not yet connected to MCP SDK');
+  console.error('[loom-agents mcp-server] tools registered:', TOOLS.map(t => t.name).join(', '));
+  // Keep process alive for testing
+  process.stdin.resume();
+}
+
+main().catch(err => {
+  console.error('[loom-agents mcp-server] fatal:', err);
+  process.exit(1);
+});
+
+export { TOOLS };

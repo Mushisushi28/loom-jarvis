@@ -1,0 +1,65 @@
+{
+  "scannedAt": "2026-04-03T05:21:36.696Z",
+  "provider": "zai",
+  "modelsEndpoint": "https://api.z.ai/api/paas/v4/models",
+  "inferenceEndpoint": "https://api.z.ai/api/anthropic/v1/messages",
+  "prompt": "Reply with exactly OK",
+  "results": [
+    {
+      "model": "glm-4.5",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 14,
+      "output_tokens": 3
+    },
+    {
+      "model": "glm-4.5-air",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 6,
+      "output_tokens": 7
+    },
+    {
+      "model": "glm-4.6",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 9,
+      "output_tokens": 2
+    },
+    {
+      "model": "glm-4.7",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 9,
+      "output_tokens": 2
+    },
+    {
+      "model": "glm-5",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 9,
+      "output_tokens": 2
+    },
+    {
+      "model": "glm-5-turbo",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 7,
+      "output_tokens": 2
+    },
+    {
+      "model": "glm-5.1",
+      "ok": true,
+      "reply": "OK",
+      "stop_reason": "end_turn",
+      "input_tokens": 9,
+      "output_tokens": 2
+    }
+  ]
+}

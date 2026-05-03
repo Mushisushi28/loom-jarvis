@@ -1,0 +1,373 @@
+﻿{
+    "proxy":  {
+                  "host":  "127.0.0.1",
+                  "port":  18765,
+                  "timeoutMs":  300000
+              },
+    "providers":  {
+                      "anthropic":  {
+                                        "enabled":  true,
+                                        "type":  "anthropic",
+                                        "baseUrl":  "https://api.anthropic.com",
+                                        "apiKeyEnv":  "ANTHROPIC_API_KEY"
+                                    },
+                      "zai":  {
+                                  "enabled":  true,
+                                  "type":  "openai-chat",
+                                  "baseUrl":  "https://api.z.ai/api/coding/paas/v4",
+                                  "apiKeyEnv":  "ZAI_API_KEY",
+                                  "fallbackApiKeyEnv":  "Z_AI_API_KEY"
+                              },
+                      "openai":  {
+                                     "enabled":  true,
+                                     "type":  "codex-cli"
+                                 }
+                  },
+    "models":  [
+                   {
+                       "provider":  "anthropic",
+                       "model":  "claude-opus-4-6",
+                       "name":  "Anthropic Opus 4.6",
+                       "description":  "Highest-end Claude reasoning model",
+                       "effort":  "high",
+                       "tags":  [
+                                    "reasoning",
+                                    "architecture",
+                                    "deep"
+                                ]
+                   },
+                   {
+                       "provider":  "anthropic",
+                       "model":  "claude-sonnet-4-6",
+                       "name":  "Anthropic Sonnet 4.6",
+                       "description":  "Default Claude coding model",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "coding",
+                                    "general"
+                                ]
+                   },
+                   {
+                       "provider":  "anthropic",
+                       "model":  "claude-haiku-4-5",
+                       "name":  "Anthropic Haiku 4.5",
+                       "description":  "Fast Claude utility model",
+                       "effort":  "low",
+                       "tags":  [
+                                    "fast",
+                                    "cheap"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-4.5",
+                       "name":  "Z.ai GLM-4.5",
+                       "description":  "Verified on this account; stable general-purpose GLM 4.5 model.",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "general",
+                                    "verified",
+                                    "legacy"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-4.5-air",
+                       "name":  "Z.ai GLM-4.5-Air",
+                       "description":  "Verified on this account; lighter and faster GLM 4.5 variant.",
+                       "effort":  "low",
+                       "tags":  [
+                                    "fast",
+                                    "cheap",
+                                    "verified"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-4.6",
+                       "name":  "Z.ai GLM-4.6",
+                       "description":  "Verified on this account; newer GLM 4.x general worker.",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "general",
+                                    "verified"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-4.7",
+                       "name":  "Z.ai GLM-4.7",
+                       "description":  "Verified on this account; strongest GLM 4.x model currently listed.",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "general",
+                                    "verified"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-5",
+                       "name":  "Z.ai GLM-5",
+                       "description":  "Verified on this account; high-capability GLM 5 worker.",
+                       "effort":  "high",
+                       "tags":  [
+                                    "reasoning",
+                                    "deep",
+                                    "verified"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-5-turbo",
+                       "name":  "Z.ai GLM-5-Turbo",
+                       "description":  "Verified on this account; balanced default GLM 5 worker for agent tasks.",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "general",
+                                    "budget",
+                                    "verified"
+                                ]
+                   },
+                   {
+                       "provider":  "zai",
+                       "model":  "glm-5.1",
+                       "name":  "Z.ai GLM-5.1",
+                       "description":  "Verified on this account; newest GLM 5.x model currently listed.",
+                       "effort":  "high",
+                       "tags":  [
+                                    "reasoning",
+                                    "general",
+                                    "verified",
+                                    "latest"
+                                ]
+                   },
+                   {
+                       "provider":  "openai",
+                       "model":  "gpt-5.4",
+                       "name":  "OpenAI GPT-5.4",
+                       "description":  "Primary Codex OAuth model for high-capability coding work",
+                       "effort":  "high",
+                       "tags":  [
+                                    "coding",
+                                    "general",
+                                    "codex"
+                                ]
+                   },
+                   {
+                       "provider":  "openai",
+                       "model":  "gpt-5-codex-mini",
+                       "name":  "OpenAI GPT-5 Codex Mini",
+                       "description":  "Faster Codex-optimized worker available through Codex OAuth",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "coding",
+                                    "fast",
+                                    "codex"
+                                ]
+                   },
+                   {
+                       "provider":  "openai",
+                       "model":  "gpt-5.1-codex-mini",
+                       "name":  "OpenAI GPT-5.1 Codex Mini",
+                       "description":  "Older, cheaper Codex mini worker retained in the local Codex catalog",
+                       "effort":  "medium",
+                       "tags":  [
+                                    "fast",
+                                    "cheap",
+                                    "codex"
+                                ]
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.6v",
+                       "tags":  [
+                                    "vision",
+                                    "verified"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Verified on this account; GLM 4.6 vision model with image understanding.",
+                       "model":  "glm-4.6v",
+                       "effort":  "medium"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.7-Flash",
+                       "tags":  [
+                                    "fast",
+                                    "cheap",
+                                    "free"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Free flash model from Z.ai; zero cost, useful for cheap parallel sweeps.",
+                       "model":  "glm-4.7-flash",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-5v-Turbo",
+                       "tags":  [
+                                    "vision",
+                                    "budget",
+                                    "verified"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Vision variant of GLM-5-Turbo; image understanding with turbo speed.",
+                       "model":  "glm-5v-turbo",
+                       "effort":  "medium"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.5v",
+                       "tags":  [
+                                    "vision",
+                                    "legacy"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Legacy GLM 4.5 vision model with image understanding.",
+                       "model":  "glm-4.5v",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4-Plus",
+                       "tags":  [
+                                    "general",
+                                    "high-concurrency",
+                                    "legacy"
+                                ],
+                       "provider":  "zai",
+                       "description":  "High-concurrency (20) GLM 4 Plus worker for bulk parallel sweeps.",
+                       "model":  "glm-4-plus",
+                       "effort":  "medium"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.5-AirX",
+                       "tags":  [
+                                    "fast",
+                                    "cheap"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Lighter and faster GLM 4.5 AirX variant with concurrency 5.",
+                       "model":  "glm-4.5-airx",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.5-Flash",
+                       "tags":  [
+                                    "fast",
+                                    "cheap",
+                                    "flash"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Ultra-fast GLM 4.5 flash model for quick lightweight tasks.",
+                       "model":  "glm-4.5-flash",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.6V-Flash",
+                       "tags":  [
+                                    "vision",
+                                    "cheap",
+                                    "free"
+                                ],
+                       "provider":  "zai",
+                       "description":  "FREE GLM 4.6 vision flash model for zero-cost image understanding.",
+                       "model":  "glm-4.6v-flash",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.6V-FlashX",
+                       "tags":  [
+                                    "vision",
+                                    "fast"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Enhanced GLM 4.6 vision flash model with concurrency 3.",
+                       "model":  "glm-4.6v-flashx",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-4.7-FlashX",
+                       "tags":  [
+                                    "fast",
+                                    "cheap"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Enhanced GLM 4.7 flash model with better quality than GLM-4.7-Flash.",
+                       "model":  "glm-4.7-flashx",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-OCR",
+                       "tags":  [
+                                    "ocr",
+                                    "vision",
+                                    "specialized"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Specialized OCR model for text extraction from images and documents.",
+                       "model":  "glm-ocr",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-ASR-2512",
+                       "tags":  [
+                                    "audio",
+                                    "asr",
+                                    "specialized"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Specialized ASR model for audio transcription and speech understanding.",
+                       "model":  "glm-asr-2512",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai GLM-Image",
+                       "tags":  [
+                                    "image-gen",
+                                    "specialized"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Specialized image generation model for creating and editing images.",
+                       "model":  "glm-image",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai CogView-4-250304",
+                       "tags":  [
+                                    "image-gen",
+                                    "specialized"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Dedicated text-to-image generation model with concurrency 5.",
+                       "model":  "cogview-4-250304",
+                       "effort":  "low"
+                   },
+                   {
+                       "name":  "Z.ai AutoGLM-Phone-Multilingual",
+                       "tags":  [
+                                    "automation",
+                                    "phone",
+                                    "specialized",
+                                    "multilingual"
+                                ],
+                       "provider":  "zai",
+                       "description":  "Specialized mobile phone GUI automation model across multiple languages.",
+                       "model":  "autoglm-phone-multilingual",
+                       "effort":  "medium"
+                   }
+               ],
+    "aliases":  {
+                    "default":  "anthropic/claude-opus-4-6",
+                    "sonnet":  "anthropic/claude-sonnet-4-6",
+                    "opus":  "anthropic/claude-opus-4-6",
+                    "haiku":  "anthropic/claude-haiku-4-5",
+                    "subagent-default":  "zai/glm-5-turbo",
+                    "fast":  "zai/glm-4.5-air",
+                    "latest":  "zai/glm-5.1",
+                    "openai":  "openai/gpt-5.4",
+                    "openai-fast":  "openai/gpt-5-codex-mini",
+                    "vision":  "zai/glm-5v-turbo",
+                    "cheap":  "zai/glm-4.7-flash",
+                    "bulk":  "zai/glm-4-plus",
+                    "ocr":  "zai/glm-ocr",
+                    "image-gen":  "zai/cogview-4-250304",
+                    "asr":  "zai/glm-asr-2512",
+                    "flash":  "zai/glm-4.7-flash"
+                }
+}

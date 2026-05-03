@@ -1,0 +1,117 @@
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { spawnSync } from "node:child_process";
+import { ROOT_DIR, loadConfig } from "./shared.mjs";
+
+const config = loadConfig();
+const healthUrl = `http://${config.proxy.host}:${config.proxy.port}/health`;
+const lockPath = path.join(ROOT_DIR, "proxy-watchdog.lock");
+const logPath = path.join(ROOT_DIR, "proxy-watchdog.log");
+const ensureProxyPath = path.join(ROOT_DIR, "ensure-proxy.mjs");
+
+function log(message, extra = null) {
+  const line = [
+    new Date().toISOString(),
+    `pid=${process.pid}`,
+    message,
+    extra ? JSON.stringify(extra) : ""
+  ].filter(Boolean).join(" | ");
+  fs.appendFileSync(logPath, `${line}\n`, "utf8");
+}
+
+function processExists(pid) {
+  if (!pid || Number.isNaN(pid)) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureSingleInstance() {
+  try {
+    if (fs.existsSync(lockPath)) {
+      const raw = fs.readFileSync(lockPath, "utf8").trim();
+      const existingPid = Number.parseInt(raw, 10);
+      if (processExists(existingPid) && existingPid !== process.pid) {
+        return false;
+      }
+    }
+  } catch {
+  }
+
+  fs.writeFileSync(lockPath, `${process.pid}\n`, "utf8");
+  return true;
+}
+
+async function isHealthy() {
+  try {
+    const response = await fetch(healthUrl);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function startProxy() {
+  const result = spawnSync(process.execPath, [ensureProxyPath], {
+    cwd: ROOT_DIR,
+    encoding: "utf8",
+    timeout: 30000,
+    windowsHide: true
+  });
+
+  if (result.status !== 0) {
+    log("ensure-proxy failed", {
+      status: result.status,
+      stdout: (result.stdout || "").trim(),
+      stderr: (result.stderr || "").trim()
+    });
+    return false;
+  }
+
+  log("ensure-proxy succeeded");
+  return true;
+}
+
+function cleanup() {
+  try {
+    if (fs.existsSync(lockPath)) {
+      const raw = fs.readFileSync(lockPath, "utf8").trim();
+      if (Number.parseInt(raw, 10) === process.pid) {
+        fs.unlinkSync(lockPath);
+      }
+    }
+  } catch {
+  }
+}
+
+if (!ensureSingleInstance()) {
+  process.exit(0);
+}
+
+process.on("exit", cleanup);
+process.on("SIGINT", () => process.exit(0));
+process.on("SIGTERM", () => process.exit(0));
+
+log("watchdog start", { healthUrl });
+
+while (true) {
+  const healthy = await isHealthy();
+  if (!healthy) {
+    log("proxy unhealthy; attempting restart");
+    startProxy();
+    await sleep(2000);
+    const recovered = await isHealthy();
+    log(recovered ? "proxy recovered" : "proxy still unhealthy after restart attempt");
+  }
+  await sleep(10000);
+}

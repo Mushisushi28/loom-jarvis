@@ -1,0 +1,24 @@
+{
+  "_comment": "Merge this object into loom-core/manifest.json subsystems array",
+  "name": "loom-canary",
+  "layer": "loom-exec",
+  "mode": "on-demand",
+  "entry": {
+    "kind": "powershell",
+    "command": "C:/Users/isaac/.loom/canary/launcher/start-sandbox.ps1",
+    "args": []
+  },
+  "healthcheck": {
+    "kind": "file",
+    "path": "C:/Users/isaac/.loom/canary/scratch/last-run.txt",
+    "tolerance_ms": 86400000
+  },
+  "depends_on": [],
+  "log": "C:/Users/isaac/.loom/loom-core/logs/loom-canary.log",
+  "always_on": false,
+  "status": "scaffold",
+  "primitive": "separate-local-user",
+  "sandbox_user": "LoomCanary",
+  "scratch_dir": "C:/Users/isaac/.loom/canary/scratch",
+  "notes": "Windows 11 Home — Sandbox and Hyper-V unavailable. Isolation via LoomCanary local user account (mirrors CodexSandboxOffline/Online pattern already present on this machine). MCP tools (spawn/status/bring-down) are stubs until Phase 2."
+}

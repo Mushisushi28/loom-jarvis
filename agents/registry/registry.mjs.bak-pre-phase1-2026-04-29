@@ -1,0 +1,102 @@
+/**
+ * loom-agents / registry
+ *
+ * Reads and writes the agent registry JSON at:
+ *   C:\Users\isaac\.loom\agents\state\registry.json
+ *
+ * Registry entry shape:
+ * {
+ *   agentId: string,           // UUID
+ *   persona: string,           // persona name, e.g. "demo-builder"
+ *   cwd: string,               // resolved working directory
+ *   status: "starting" | "idle" | "working" | "exited" | "error",
+ *   ptyPid: number | null,
+ *   controlSocket: string,     // path to control socket
+ *   jobId: string | null,      // current job UUID from standby-queue
+ *   spawnedAt: string,         // ISO timestamp
+ *   lastActiveAt: string,      // ISO timestamp
+ * }
+ *
+ * Phase 1 deliverable — stubs only.
+ * See spec: C:\Users\isaac\.claude\projects\C--Users-isaac\memory\spec_loom_agents_2026-04-29.md
+ */
+
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import path from 'path';
+
+const STATE_DIR = 'C:/Users/isaac/.loom/agents/state';
+const REGISTRY_PATH = path.join(STATE_DIR, 'registry.json');
+
+function ensureStateDir() {
+  if (!existsSync(STATE_DIR)) {
+    mkdirSync(STATE_DIR, { recursive: true });
+  }
+}
+
+/**
+ * Load the full registry.
+ * @returns {Record<string, object>}  keyed by agentId
+ *
+ * TODO Phase 2: add file-lock (use proper-lockfile or atomic write) to prevent
+ * concurrent registry corruption when N agents update simultaneously.
+ */
+export function load() {
+  ensureStateDir();
+  if (!existsSync(REGISTRY_PATH)) return {};
+  return JSON.parse(readFileSync(REGISTRY_PATH, 'utf8'));
+}
+
+/**
+ * Persist the full registry.
+ * @param {Record<string, object>} data
+ */
+export function save(data) {
+  ensureStateDir();
+  writeFileSync(REGISTRY_PATH, JSON.stringify(data, null, 2), 'utf8');
+}
+
+/**
+ * Register a newly spawned agent.
+ * @param {object} entry  - must include agentId
+ */
+export function register(entry) {
+  const registry = load();
+  registry[entry.agentId] = { ...entry, spawnedAt: new Date().toISOString(), lastActiveAt: new Date().toISOString() };
+  save(registry);
+}
+
+/**
+ * Update fields on an existing agent entry.
+ * @param {string} agentId
+ * @param {Partial<object>} patch
+ */
+export function update(agentId, patch) {
+  const registry = load();
+  if (!registry[agentId]) throw new Error(`Unknown agentId: ${agentId}`);
+  registry[agentId] = { ...registry[agentId], ...patch, lastActiveAt: new Date().toISOString() };
+  save(registry);
+}
+
+/**
+ * Remove an agent entry (called after exit + cleanup).
+ * @param {string} agentId
+ */
+export function deregister(agentId) {
+  const registry = load();
+  delete registry[agentId];
+  save(registry);
+}
+
+/**
+ * List all agents matching an optional status filter.
+ * @param {string|null} statusFilter
+ * @returns {object[]}
+ */
+export function list(statusFilter = null) {
+  const registry = load();
+  const entries = Object.values(registry);
+  if (!statusFilter) return entries;
+  return entries.filter(e => e.status === statusFilter);
+}
+
+export default { load, save, register, update, deregister, list };

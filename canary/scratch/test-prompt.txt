@@ -1,0 +1,5 @@
+﻿Found claude.cmd files:
+C:\Users\LoomCanary\.npm-canary\claude.cmd
+version: 2.1.119 (Claude Code)
+prompt_out: 'C:\Users\LoomCanary\.npm-canary\claude.cmd" --print "say' is not recognized as an internal or external command, operable program or batch file.
+exit: 1

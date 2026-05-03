@@ -1,0 +1,136 @@
+/**
+ * loom-canary MCP server — STUB
+ * Tool prefix: loom__canary__*
+ *
+ * Tools:
+ *   loom__canary__spawn        — launch a new canary session
+ *   loom__canary__status       — get status of running canary session
+ *   loom__canary__bring-down   — terminate canary session
+ *
+ * Phase: scaffold (all tools return "not implemented")
+ * Phase 2 will wire these to start-sandbox.ps1, PID tracking, and scratch/last-run.txt.
+ */
+
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+
+const server = new Server(
+  { name: "loom-canary", version: "0.1.0-scaffold" },
+  { capabilities: { tools: {} } }
+);
+
+// ── Tool definitions ─────────────────────────────────────────────────────────
+server.setRequestHandler(ListToolsRequestSchema, async () => ({
+  tools: [
+    {
+      name: "loom__canary__spawn",
+      description:
+        "Launch a new Claude Code canary session under the LoomCanary user account. " +
+        "Returns a session ID that can be used with status and bring-down. " +
+        "STUB: not yet implemented.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          build: {
+            type: "string",
+            description:
+              "Which Claude Code build to use. 'latest' (default), 'canary', 'next', or a specific version like '1.2.3'.",
+            default: "latest",
+          },
+          bootstrap: {
+            type: "boolean",
+            description: "Run install-canary.ps1 bootstrap before launching. Default true.",
+            default: true,
+          },
+        },
+        required: [],
+      },
+    },
+    {
+      name: "loom__canary__status",
+      description:
+        "Get status of the currently running canary session. " +
+        "Returns last-run.txt and bootstrap-result.txt from scratch dir. " +
+        "STUB: not yet implemented.",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        required: [],
+      },
+    },
+    {
+      name: "loom__canary__bring-down",
+      description:
+        "Terminate the canary session (kill the LoomCanary user's claude.cmd process). " +
+        "Does not delete the user account. " +
+        "STUB: not yet implemented.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          force: {
+            type: "boolean",
+            description: "Kill immediately without graceful shutdown. Default false.",
+            default: false,
+          },
+        },
+        required: [],
+      },
+    },
+  ],
+}));
+
+// ── Tool handlers (all stubs) ────────────────────────────────────────────────
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name } = request.params;
+
+  const notImplemented = (toolName) => ({
+    content: [
+      {
+        type: "text",
+        text: `loom-canary: ${toolName} is not yet implemented (scaffold phase). ` +
+              `Phase 2 will wire this to start-sandbox.ps1 and PID tracking. ` +
+              `To launch manually: powershell -File C:\\Users\\isaac\\.loom\\canary\\launcher\\start-sandbox.ps1`,
+      },
+    ],
+    isError: false,
+  });
+
+  switch (name) {
+    case "loom__canary__spawn":
+      return notImplemented("spawn");
+    case "loom__canary__status":
+      // Partial implementation: read scratch files if they exist
+      try {
+        const fs = await import("node:fs/promises");
+        const scratchDir = "C:\\Users\\isaac\\.loom\\canary\\scratch";
+        let out = "loom-canary status:\n";
+        for (const f of ["last-run.txt", "bootstrap-result.txt"]) {
+          try {
+            const content = await fs.readFile(`${scratchDir}\\${f}`, "utf8");
+            out += `\n--- ${f} ---\n${content}\n`;
+          } catch {
+            out += `\n--- ${f} ---\n(not found)\n`;
+          }
+        }
+        return { content: [{ type: "text", text: out }], isError: false };
+      } catch (e) {
+        return notImplemented("status");
+      }
+    case "loom__canary__bring-down":
+      return notImplemented("bring-down");
+    default:
+      return {
+        content: [{ type: "text", text: `Unknown tool: ${name}` }],
+        isError: true,
+      };
+  }
+});
+
+// ── Start server ─────────────────────────────────────────────────────────────
+const transport = new StdioServerTransport();
+await server.connect(transport);
+// Server running — no console.log (stdout is the MCP wire)

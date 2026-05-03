@@ -1,0 +1,3 @@
+﻿HOME set to: C:\Users\LoomCanary
+Result: Not logged in ┬À Please run /login
+Exit: 1

@@ -1,0 +1,118 @@
+﻿#!/usr/bin/env node
+// Postinstall for the claude wrapper package (name in ./package.json).
+//
+// Detects the platform, finds the matching native binary from optionalDependencies,
+// and copies it over the bin/claude.exe placeholder. After this runs, `claude` execs
+// the native binary directly â€” no Node.js process stays resident.
+//
+// If the native package isn't present (--omit=optional), prints instructions and
+// leaves the placeholder stub in place. cli-wrapper.cjs (same directory) can be
+// invoked manually as a fallback that keeps working via require.resolve + spawn.
+//
+// Platform detection + PLATFORMS map is duplicated in cli-wrapper.cjs â€” keep in sync.
+
+const { spawnSync } = require('child_process')
+const {
+  copyFileSync,
+  linkSync,
+  unlinkSync,
+  chmodSync,
+  readFileSync,
+  writeFileSync,
+  statSync,
+} = require('fs')
+const { arch } = require('os')
+const path = require('path')
+
+// Replaced at build time via sed. Keep the literals below as markers.
+const PACKAGE_PREFIX = '@anthropic-ai/claude-code'
+const BINARY_NAME = 'claude'
+const WRAPPER_NAME = require('./package.json').name
+
+const PLATFORMS = {
+  'darwin-arm64': { pkg: PACKAGE_PREFIX + '-darwin-arm64', bin: BINARY_NAME },
+  'darwin-x64': { pkg: PACKAGE_PREFIX + '-darwin-x64', bin: BINARY_NAME },
+  'linux-x64': { pkg: PACKAGE_PREFIX + '-linux-x64', bin: BINARY_NAME },
+  'linux-arm64': { pkg: PACKAGE_PREFIX + '-linux-arm64', bin: BINARY_NAME },
+  'linux-x64-musl': {
+    pkg: PACKAGE_PREFIX + '-linux-x64-musl',
+    bin: BINARY_NAME,
+  },
+  'linux-arm64-musl': {
+    pkg: PACKAGE_PREFIX + '-linux-arm64-musl',
+    bin: BINARY_NAME,
+  },
+  'win32-x64': {
+    pkg: PACKAGE_PREFIX + '-win32-x64',
+    bin: BINARY_NAME + '.exe',
+  },
+  'win32-arm64': {
+    pkg: PACKAGE_PREFIX + '-win32-arm64',
+    bin: BINARY_NAME + '.exe',
+  },
+}
+
+function detectMusl() {
+  if (process.platform !== 'linux') {
+    return false
+  }
+  // process.report is available in Node â‰¥12; glibcVersionRuntime is absent on musl.
+  // Faster than spawning `ldd` and avoids the ENOENTâ†’musl false positive when ldd
+  // isn't on PATH (minimal containers).
+  const report =
+    typeof process.report?.getReport === 'function'
+      ? process.report.getReport()
+      : null
+  return report != null && report.header?.glibcVersionRuntime === undefined
+}
+
+function getPlatformKey() {
+  const platform = process.platform
+  let cpu = arch()
+  if (platform === 'linux') {
+    return 'linux-' + cpu + (detectMusl() ? '-musl' : '')
+  }
+  // Rosetta 2: an x64 Node on Apple Silicon reports arch()==='x64'. Prefer the
+  // native arm64 binary â€” the x64 build needs AVX, which Rosetta doesn't emulate.
+  if (platform === 'darwin' && cpu === 'x64') {
+    const r = spawnSync('sysctl', ['-n', 'sysctl.proc_translated'], {
+      encoding: 'utf8',
+    })
+    if (r.stdout?.trim() === '1') {
+      cpu = 'arm64'
+    }
+  }
+  return platform + '-' + cpu
+}
+
+function placeBinary(src, dest) {
+  // Try hardlink first (instant, zero extra disk for a ~500MB binary; src and
+  // dest are both under node_modules/ so same-filesystem is the common case).
+  // We attempt the link BEFORE touching dest â€” if src is missing (partial
+  // extraction) the first linkSync throws ENOENT and the fallback stub stays.
+  try {
+    linkSync(src, dest)
+  } catch (err) {
+    if (err.code === 'EEXIST') {
+      // Read the stub before unlinking so we can restore it if both link and
+      // copy fail (ENOSPC, NFS error mid-500MB-copy). Only read if dest is
+      // stub-sized â€” on re-install dest is the ~500MB binary.
+      const stub = statSync(dest).size < 4096 ? readFileSync(dest) : null
+      unlinkSync(dest)
+      try {
+        linkSync(src, dest)
+      } catch {
+        try {
+          copyFileSync(src, dest)
+        } catch (copyErr) {
+          if (stub) {
+            try {
+              writeFileSync(dest, stub, { mode: 0o755 })
+            } catch {
+              // Do nothing
+            }
+          }
+          throw copyErr
+        }
+      }
+   

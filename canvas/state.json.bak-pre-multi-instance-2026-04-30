@@ -1,0 +1,57 @@
+﻿{
+    "active_canvas":  1,
+    "driver_installed":  true,
+    "driver_variant":  "VirtualDrivers/Virtual-Display-Driver (IDD, SignPath-signed)",
+    "driver_config_path":  "C:/IddSampleDriver/option.txt",
+    "physical_displays":  [
+                              {
+                                  "index":  0,
+                                  "name":  "\\\\.\\DISPLAY1",
+                                  "width":  1536,
+                                  "height":  864,
+                                  "x":  0,
+                                  "y":  0,
+                                  "isPrimary":  true,
+                                  "label":  "left-vertical"
+                              },
+                              {
+                                  "index":  1,
+                                  "name":  "\\\\.\\DISPLAY5",
+                                  "width":  1920,
+                                  "height":  1080,
+                                  "x":  1920,
+                                  "y":  0,
+                                  "isPrimary":  false,
+                                  "label":  "right-horizontal"
+                              }
+                          ],
+    "agent_contexts":  {
+
+                       },
+    "spectate_urls":  {
+
+                      },
+    "created":  "2026-04-29",
+    "notes":  "Virtual canvas active as DISPLAY25 at x=3000,y=0 1920x1080. Device: ROOT\\MTTVDD\\0000. Activated 2026-04-30 via SetupAPI DIF_REGISTERDEVICE + pnputil /install.",
+    "driver_installed_at":  "2026-04-30T15:34:18Z",
+    "driver_version":  "25.7.23",
+    "virtual_canvases":  [
+                             {
+                                 "index":  1,
+                                 "label":  "loom-virtual-0",
+                                 "width":  1920,
+                                 "height":  1080,
+                                 "hz":  60,
+                                 "x":  3000,
+                                 "y":  0,
+                                 "device_name":  "\\\\.\\DISPLAY25",
+                                 "instance_id":  "ROOT\\MTTVDD\\0000",
+                                 "wmi_id":  "MTT1337",
+                                 "driver":  "MttVDD",
+                                 "config":  "C:\\VirtualDisplayDriver\\vdd_settings.xml",
+                                 "added":  "2026-04-30T15:34:18Z",
+                                 "activated":  "2026-04-30T16:47:00Z",
+                                 "activation_method":  "SetupAPI-DIF_REGISTERDEVICE + pnputil /add-driver /install"
+                             }
+                         ]
+}

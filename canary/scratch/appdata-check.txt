@@ -1,0 +1,2 @@
+﻿ANTHROPIC_PATH: C:\Users\LoomCanary\AppData\Roaming\Anthropic
+NOT FOUND

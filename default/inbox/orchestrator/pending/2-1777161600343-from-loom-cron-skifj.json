@@ -1,0 +1,1 @@
+{"id":"1777161600343-loom-cron-skifj","from":"loom-cron","to":"orchestrator","priority":"normal","timestamp":"2026-04-26T00:00:00.000Z","text":"Read .claude/skills/evening-review/SKILL.md and execute the full evening review workflow. Summarize the day, propose overnight tasks, queue nighttime work.","reply_to":null}

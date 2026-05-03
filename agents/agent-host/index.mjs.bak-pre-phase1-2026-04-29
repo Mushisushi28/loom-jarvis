@@ -1,0 +1,87 @@
+/**
+ * loom-agents / agent-host
+ *
+ * Wraps a single Claude Code REPL (or alt-provider CLI) inside a node-pty
+ * pseudoterminal, captures stdin/stdout, and exposes a control socket so the
+ * multiplexer and MCP server can drive it.
+ *
+ * Phase 1 deliverable — stubs only, no real logic yet.
+ * See spec: C:\Users\isaac\.claude\projects\C--Users-isaac\memory\spec_loom_agents_2026-04-29.md
+ */
+
+// TODO Phase 1: npm install node-pty (or @lydell/node-pty for pre-built Windows binaries)
+import { spawn } from 'node-pty';
+import { createServer } from 'net';
+import { randomUUID } from 'crypto';
+import { existsSync, mkdirSync } from 'fs';
+import path from 'path';
+
+const SOCKET_DIR = 'C:/Users/isaac/.loom/agents/state/sockets';
+
+/**
+ * Persona shape (loaded from .loom/agents/personas/<name>.json):
+ * {
+ *   name: string,
+ *   systemPrompt: string | null,   // null = use Claude Code default
+ *   model: string,                  // e.g. "claude-sonnet-4-6"
+ *   tools: string[],                // allowlisted tool names
+ *   env: Record<string,string>,
+ *   workingDirTemplate: string,     // may contain {jobId} placeholder
+ *   idleTimeoutMs: number           // 0 = no timeout
+ * }
+ */
+
+/**
+ * AgentHost — manages one agent process.
+ *
+ * @param {object} persona  - loaded persona config
+ * @param {string} cwd      - resolved working directory for this agent
+ * @returns {{ agentId, pid, controlSocket, pty, kill }}
+ *
+ * TODO Phase 1:
+ *   - spawn `claude` CLI with --model, --system-prompt flags
+ *   - wire pty data to an event emitter the multiplexer subscribes to
+ *   - open a Unix/named-pipe control socket at SOCKET_DIR/<agentId>.sock
+ *   - handle pty exit: update registry status to "exited"
+ *
+ * TODO Phase 2:
+ *   - report stdout chunks to loom-channel file bus (loom__channel__emit)
+ *   - accept { type: "input", data: string } messages on control socket
+ *   - accept { type: "kill" } and { type: "attach" } on control socket
+ */
+export async function start(persona, cwd) {
+  const agentId = randomUUID();
+
+  if (!existsSync(SOCKET_DIR)) {
+    mkdirSync(SOCKET_DIR, { recursive: true });
+  }
+
+  // TODO Phase 1: replace with real spawn
+  // const pty = spawn('claude', ['--dangerously-skip-permissions'], {
+  //   name: 'xterm-color',
+  //   cols: 220,
+  //   rows: 50,
+  //   cwd,
+  //   env: { ...process.env, ...persona.env }
+  // });
+
+  const socketPath = path.join(SOCKET_DIR, `${agentId}.sock`).replace(/\\/g, '/');
+
+  // TODO Phase 1: open named pipe / Unix socket for control messages
+  // const controlServer = createServer(socket => { ... });
+  // controlServer.listen(socketPath);
+
+  console.log(`[agent-host] stub start — agentId=${agentId} persona=${persona.name} cwd=${cwd}`);
+
+  return {
+    agentId,
+    pid: null,          // TODO: pty.pid
+    controlSocket: socketPath,
+    pty: null,          // TODO: pty handle
+    kill: () => {       // TODO: pty.kill()
+      console.log(`[agent-host] stub kill — agentId=${agentId}`);
+    }
+  };
+}
+
+export default { start };

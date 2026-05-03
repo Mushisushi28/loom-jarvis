@@ -1,0 +1,2 @@
+EXIT: 1
+OUTPUT: Not logged in -À Please run /login

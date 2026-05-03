@@ -1,6 +1,0 @@
-{
-  "source": "loom-cron",
-  "cron_name": "heartbeat",
-  "prompt": "Read HEARTBEAT.md and follow its instructions. Update your heartbeat, check inbox, and work on your highest priority task.",
-  "fired_at": "2026-04-28T16:26:24.800Z"
-}

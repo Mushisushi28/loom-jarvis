@@ -1,6 +1,0 @@
-{
-  "source": "loom-cron",
-  "cron_name": "phase2-verify-fire",
-  "prompt": "Phase 2 verify fire (test-only, no consumer). fired_at=2026-04-27T03:26:46.401Z",
-  "fired_at": "2026-04-27T03:26:46.402Z"
-}

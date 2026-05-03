@@ -1,1 +1,0 @@
-{"id":"1777202813350-loom-cron-xhta1","from":"loom-cron","to":"analyst","priority":"normal","timestamp":"2026-04-26T11:26:53.000Z","text":"Run nightly metrics collection: loom bus collect-metrics. Review the output and report any anomalies via Telegram to the orchestrator.","reply_to":null}
